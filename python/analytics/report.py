@@ -28,7 +28,7 @@ def _connect(positions: str | Path) -> duckdb.DuckDBPyConnection:
 
 
 def opening_stats(positions: str | Path, min_games: int = 20) -> pl.DataFrame:
-    return _connect(positions).execute("""
+    return _connect(positions).sql("""
         select eco, count(*) as games,
                round(avg(result), 3) as white_score,
                round(avg((result = 0.5)::int), 3) as draw_rate,
@@ -36,23 +36,23 @@ def opening_stats(positions: str | Path, min_games: int = 20) -> pl.DataFrame:
         from games where eco is not null
         group by eco having count(*) >= ?
         order by games desc, eco
-    """, [min_games]).pl()
+    """, params=[min_games]).pl()
 
 
 def elo_calibration(positions: str | Path, bucket: int = 100) -> pl.DataFrame:
     """Actual White score against the Elo-predicted score, by rating-difference bucket."""
-    return _connect(positions).execute("""
+    return _connect(positions).sql("""
         select floor((white_elo - black_elo) / ?) * ? as elo_diff, count(*) as games,
                round(avg(result), 3) as actual_score,
                round(avg(1 / (1 + pow(10, -(white_elo - black_elo) / 400))), 3) as expected_score
         from games where white_elo is not null and black_elo is not null
         group by 1 order by 1
-    """, [bucket, bucket]).pl()
+    """, params=[bucket, bucket]).pl()
 
 
 def player_stats(positions: str | Path, min_games: int = 10) -> pl.DataFrame:
     """Per-player results and most-played opening, combining games as White and as Black."""
-    return _connect(positions).execute("""
+    return _connect(positions).sql("""
         with seats as (
             select white as player, result as score, black_elo as opp_elo, eco from games
             union all
@@ -64,7 +64,7 @@ def player_stats(positions: str | Path, min_games: int = 10) -> pl.DataFrame:
         from seats where player is not null
         group by player having count(*) >= ?
         order by games desc, player
-    """, [min_games]).pl()
+    """, params=[min_games]).pl()
 
 
 def feature_correlations(features: str | Path) -> pl.DataFrame:

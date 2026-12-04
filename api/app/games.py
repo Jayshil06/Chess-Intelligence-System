@@ -1,7 +1,9 @@
-"""In-memory game store for games against the engine."""
+"""Game store for games against the engine, persisted to SQLite."""
 from __future__ import annotations
 
+import asyncio
 import itertools
+import sqlite3
 import time
 from dataclasses import dataclass, field
 
@@ -9,6 +11,8 @@ import chess
 import chess.pgn
 
 from .engine import Score
+
+COLUMNS = "id, player_color, level, start_fen, moves, created, resigned, cp, mate"
 
 
 @dataclass
@@ -20,6 +24,8 @@ class Game:
     created: float = field(default_factory=time.time)
     resigned: bool = False
     evaluation: Score | None = None  # From the engine's last move
+    # Serializes changes, so an undo or resign cannot interleave with the engine's reply
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False, compare=False)
 
     @property
     def start_fen(self) -> str:
@@ -62,14 +68,38 @@ class Game:
 
 
 class GameStore:
-    def __init__(self) -> None:
+    """Games kept in memory and written through to SQLite on every change, so they survive restarts."""
+
+    # shortcut: loads every game at startup; query per request instead if the table grows large
+    def __init__(self, path: str = ":memory:") -> None:
+        self._db = sqlite3.connect(path)
+        self._db.execute(f"CREATE TABLE IF NOT EXISTS games ({COLUMNS}, PRIMARY KEY (id))")
         self._games: dict[int, Game] = {}
-        self._ids = itertools.count(1)
+        for game_id, color, level, start_fen, moves, created, resigned, cp, mate in self._db.execute(
+                f"SELECT {COLUMNS} FROM games"):
+            board = chess.Board(start_fen)
+            for uci in moves.split():
+                board.push_uci(uci)
+            evaluation = None if cp is None and mate is None else Score(cp, mate)
+            self._games[game_id] = Game(game_id, bool(color), level, board, created, bool(resigned), evaluation)
+        self._ids = itertools.count(max(self._games, default=0) + 1)
 
     def create(self, player_color: chess.Color, level: int, board: chess.Board) -> Game:
         game = Game(next(self._ids), player_color, level, board)
         self._games[game.id] = game
+        self.save(game)
         return game
+
+    def save(self, game: Game) -> None:
+        ev = game.evaluation
+        moves = " ".join(move.uci() for move in game.board.move_stack)
+        with self._db:
+            self._db.execute(f"INSERT OR REPLACE INTO games ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (game.id, game.player_color, game.level, game.start_fen, moves, game.created,
+                              game.resigned, ev.cp if ev else None, ev.mate if ev else None))
+
+    def close(self) -> None:
+        self._db.close()
 
     def get(self, game_id: int) -> Game | None:
         return self._games.get(game_id)

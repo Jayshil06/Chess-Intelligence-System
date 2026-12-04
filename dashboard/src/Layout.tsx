@@ -1,4 +1,5 @@
 import { Crown } from 'lucide-react';
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
 const LINKS = [
@@ -8,6 +9,12 @@ const LINKS = [
   { to: '/games', label: 'Games' },
   { to: '/engine', label: 'Engine' },
 ];
+
+export function useTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} · Chess Intelligence`;
+  }, [title]);
+}
 
 export function Layout() {
   return (

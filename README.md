@@ -3,7 +3,7 @@
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg?style=flat-square&logo=c%2B%2B)](https://en.cppreference.com/w/cpp/23)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C.svg?style=flat-square&logo=cmake)](https://cmake.org/)
 [![CI](https://github.com/Jayshil06/Chess-Intelligence-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Jayshil06/Chess-Intelligence-System/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-184%20Passing-brightgreen.svg?style=flat-square)](./.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-191%20Passing-brightgreen.svg?style=flat-square)](./.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](./LICENSE)
 
 A chess intelligence platform built around a **perft-verified C++23 bitboard engine** that speaks UCI.
@@ -67,18 +67,19 @@ playing and analysing games against the engine are implemented and tested (see t
 ### ✅ Built: FastAPI Service (`api/`)
 - Games against the engine: create (either colour, 8 strength levels, optional starting FEN), move, undo, resign, and PGN export. Every move is validated server-side.
 - Position analysis: evaluation, best move, and principal variation, time-bounded so requests stay responsive.
-- One shared UCI engine process; also serves the built web app, so a single command runs everything.
+- Games are saved to SQLite (`CHESS_DB`, default `data/games.sqlite3`) on every move, so they survive restarts.
+- One shared UCI engine process; also serves the built web app, so a single command runs everything. Changes to a game are serialized, so an undo cannot race the engine's reply.
+- Interactive API documentation at `/docs` (Swagger UI) and `/redoc`, with tags, examples, and error responses; `/api/health` also pings the engine.
 
 ### ✅ Built: Web App (`dashboard/`)
 React + TypeScript (Vite) with five pages:
-- **Play**: drag or click to move with legal-move hints, promotion picker, evaluation bar, move list, hint, undo, resign, flip, and PGN copy. Each game has its own URL.
+- **Play**: pick a side and one of eight levels, then drag or click to move with legal-move hints and a promotion picker. Player bars show captured pieces and material lead; also an evaluation bar, move sounds (mutable), browsing earlier moves with the move list or arrow keys, hint, undo, resign with confirmation, flip, and PGN copy. A result card offers rematch, new game, or review. Each game has its own URL.
 - **Analysis**: free board for both sides, FEN loading, live engine evaluation with best-move arrow and main line, and "play from here".
-- **Games**: replay every game from the session move by move (buttons or arrow keys) and download PGN.
+- **Games**: every saved game with its win/loss/draw result; replay move by move (buttons or arrow keys) and download PGN.
 - **Engine** and **Home**: engine status, strength levels, and how the engine works.
 
 ### 🗓️ Not done yet
 - **NNUE strength**: the training and inference pipeline is complete, but a network trained on a large dataset has not yet been shown to beat the classical evaluation in an SPRT match.
-- **Persistence**: games live in server memory and are lost when the API restarts.
 
 ---
 
@@ -98,7 +99,7 @@ Chess-Intelligence-System/
 │
 ├── python/                  # chess_data, features, analytics, models, experiments, selfplay [built]
 ├── api/                     # FastAPI service: games, analysis, serves the web app  [built]
-└── dashboard/               # React + TypeScript web app (Vite)                     [built]
+└── dashboard/               # React + TypeScript web app (Vite); e2e/ browser suite  [built]
 ```
 
 ---
@@ -122,6 +123,11 @@ cd api && uvicorn app.main:app --port 8000                       # open http://1
 The API finds the engine in `build_release/` automatically; set `CHESS_ENGINE=/path/to/chess_engine` to use
 another binary, and `CHESS_EVALFILE=net.nnue` to play with an NNUE network. For UI development, run
 `npm run dev` in `dashboard/` (it proxies `/api` to port 8000) alongside uvicorn.
+
+### End-to-end tests
+With the app running, `npm run e2e` in `dashboard/` plays through the whole app in your installed Chrome (new game,
+click and drag moves, hint, undo, resign, promotion, analysis, rematch, replay, PGN, API docs, and a phone viewport).
+Set `E2E_URL` for another server.
 
 ### Building and Testing the C++ Engine
 
@@ -201,7 +207,10 @@ Ingestion runs at roughly 220 games/s and feature extraction at roughly 11K posi
   - [x] FastAPI service for games and analysis, with tests against the real engine
   - [x] Multi-page web app to play, analyse, and replay games against the engine
   - [x] Self-play Elo/SPRT harness (built earlier, in Steps 26–34)
-  - [ ] Portfolio release: deploy, persist games, and publish a strength-tested build
+  - [x] Persist games in SQLite so they survive API restarts
+  - [x] Swagger API docs and a browser end-to-end suite
+  - [x] Production deployment stack (Docker, HTTPS via Caddy) on the `production` branch
+  - [ ] Portfolio release: deploy to a host (needs a server and domain) and publish a strength-tested build
 
 ---
 

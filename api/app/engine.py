@@ -82,6 +82,10 @@ class EngineService:
             raise RuntimeError("engine is not running")
         return self._engine
 
+    async def ping(self) -> None:
+        async with self._lock:  # A new UCI command would cancel a running search
+            await self.engine.ping()
+
     async def best_move(self, board: chess.Board, level: int) -> tuple[chess.Move, Score | None]:
         async with self._lock:
             result = await self.engine.play(board, LEVELS[level], info=chess.engine.INFO_SCORE)

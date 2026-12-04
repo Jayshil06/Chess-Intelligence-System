@@ -1,5 +1,5 @@
 import type { Color, Score } from '../api.ts';
-import { formatScore, whiteShare } from '../chess-utils.ts';
+import { evalLabel, formatScore, whiteShare } from '../chess-utils.ts';
 
 export function EvalBar({ score, orientation }: { score: Score | null; orientation: Color }) {
   const white = whiteShare(score);
@@ -16,7 +16,7 @@ export function EvalBar({ score, orientation }: { score: Score | null; orientati
       title={`Evaluation (White's view): ${text}`}
     >
       <div className="eval-white" style={{ height: `${white}%` }} />
-      <span className={`eval-label ${white >= 50 ? 'on-white' : 'on-black'}`}>{text}</span>
+      <span className={`eval-label ${white >= 50 ? 'on-white' : 'on-black'}`}>{evalLabel(score)}</span>
     </div>
   );
 }

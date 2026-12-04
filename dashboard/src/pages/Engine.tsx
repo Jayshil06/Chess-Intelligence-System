@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { api, errorText } from '../api.ts';
 import type { EngineInfo } from '../api.ts';
 import { LEVEL_NAMES } from '../chess-utils.ts';
+import { useTitle } from '../Layout.tsx';
 
 const FEATURES = [
   ['Board', 'Bitboards with a mailbox; slider attacks from PEXT or magic lookup tables. Move generation is verified by perft.'],
@@ -14,6 +15,7 @@ const FEATURES = [
 export function Engine() {
   const [info, setInfo] = useState<EngineInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useTitle('Engine');
 
   useEffect(() => {
     api.engine().then(setInfo, (e) => setError(errorText(e)));

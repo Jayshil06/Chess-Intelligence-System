@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   bestMoveArrow,
+  evalLabel,
   formatScore,
   kingSquare,
   legalTargets,
+  material,
   movePairs,
   occupiedSquares,
+  outcome,
+  positionsOf,
   resolveMove,
   statusText,
   whiteShare,
@@ -68,4 +72,33 @@ test('best move arrow from UCI', () => {
   const arrow = bestMoveArrow('e7e8q');
   assert.equal(arrow.startSquare, 'e7');
   assert.equal(arrow.endSquare, 'e8');
+});
+
+test('outcome and short evaluation label', () => {
+  assert.equal(outcome('1-0', 'white'), 'win');
+  assert.equal(outcome('1-0', 'black'), 'loss');
+  assert.equal(outcome('1/2-1/2', 'black'), 'draw');
+  assert.equal(outcome(null, 'white'), null);
+  assert.equal(evalLabel({ cp: -10, mate: null }), '0.1');
+  assert.equal(evalLabel({ cp: null, mate: -3 }), 'M3');
+  assert.equal(evalLabel(null), '—');
+});
+
+test('captured pieces and material lead', () => {
+  assert.deepEqual(material(START, START), { captured: { white: [], black: [] }, whiteLead: 0 });
+  // White is missing a knight, Black a queen and a pawn
+  const after = material(START, 'rnb1kbnr/ppp1pppp/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 5');
+  assert.deepEqual(after.captured, { white: ['q', 'p'], black: ['N'] });
+  assert.equal(after.whiteLead, 7);
+  // A promoted queen is not a negative capture
+  const promoted = material('7k/P7/8/8/8/8/8/7K w - - 0 1', 'Q6k/8/8/8/8/8/8/7K b - - 0 1');
+  assert.deepEqual(promoted, { captured: { white: [], black: ['P'] }, whiteLead: 9 });
+});
+
+test('positions after each move', () => {
+  const moves = [['f2f3', 'f3'], ['e7e5', 'e5'], ['g2g4', 'g4'], ['d8h4', 'Qh4#']].map(([uci, san]) => ({ uci, san }));
+  const positions = positionsOf(START, moves);
+  assert.equal(positions.length, 5);
+  assert.equal(positions[0].fen, START);
+  assert.equal(positions[4].inCheck, true);
 });

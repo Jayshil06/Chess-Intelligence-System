@@ -2,6 +2,7 @@ import { Cpu, History, Microscope, Swords } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
+import { useTitle } from '../Layout.tsx';
 
 const CARDS = [
   { to: '/play', icon: Swords, title: 'Play', text: 'Play a full game against the engine at one of eight strength levels.' },
@@ -13,6 +14,7 @@ const CARDS = [
 export function Home() {
   const [engine, setEngine] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+  useTitle('Play and analyse chess');
 
   useEffect(() => {
     api.health().then((h) => setEngine(h.engine), () => setOffline(true));

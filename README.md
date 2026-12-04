@@ -88,7 +88,9 @@ React + TypeScript (Vite) with five pages:
 ```text
 Chess-Intelligence-System/
 ├── CMakeLists.txt           # Root CMake configuration
-├── .github/workflows/ci.yml # CI: engine + perft gate, Python + API tests, web app build, ASan/UBSan
+├── Dockerfile               # Production image: engine + web app + API
+├── docker-compose.yml       # App + Caddy (automatic HTTPS); Caddyfile configures the proxy
+├── .github/workflows/ci.yml # CI: engine + perft gate, Python + API tests, web app build, ASan/UBSan, Docker E2E
 │
 ├── engine/                  # C++23 chess engine  [built]
 │   ├── CMakeLists.txt       # chess_core library, chess_engine, chess_bench, chess_tests
@@ -124,10 +126,25 @@ The API finds the engine in `build_release/` automatically; set `CHESS_ENGINE=/p
 another binary, and `CHESS_EVALFILE=net.nnue` to play with an NNUE network. For UI development, run
 `npm run dev` in `dashboard/` (it proxies `/api` to port 8000) alongside uvicorn.
 
+### Run with Docker (production)
+```bash
+docker build -t chess-intelligence .
+docker run -d -p 8000:8000 -v chess-data:/data --restart unless-stopped chess-intelligence
+```
+The image builds the engine and web app, runs as a non-root user, keeps games in the `/data` volume, and has a
+health check. Run a single container (one worker): the engine process and game store live in the API process.
+
+For a public server, point a domain's DNS at it, open ports 80 and 443, and run:
+```bash
+DOMAIN=chess.example.com docker compose up -d --build
+```
+Caddy obtains and renews the TLS certificate, redirects HTTP to HTTPS, compresses responses, and adds security
+headers. Without `DOMAIN` it serves `https://localhost` with a local certificate.
+
 ### End-to-end tests
 With the app running, `npm run e2e` in `dashboard/` plays through the whole app in your installed Chrome (new game,
 click and drag moves, hint, undo, resign, promotion, analysis, rematch, replay, PGN, API docs, and a phone viewport).
-Set `E2E_URL` for another server.
+Set `E2E_URL` for another server; CI runs it against the Docker image.
 
 ### Building and Testing the C++ Engine
 
@@ -208,8 +225,7 @@ Ingestion runs at roughly 220 games/s and feature extraction at roughly 11K posi
   - [x] Multi-page web app to play, analyse, and replay games against the engine
   - [x] Self-play Elo/SPRT harness (built earlier, in Steps 26–34)
   - [x] Persist games in SQLite so they survive API restarts
-  - [x] Swagger API docs and a browser end-to-end suite
-  - [x] Production deployment stack (Docker, HTTPS via Caddy) on the `production` branch
+  - [x] Production stack: Docker image with health check, HTTPS reverse proxy (Caddy), Swagger API docs, and a browser end-to-end suite in CI
   - [ ] Portfolio release: deploy to a host (needs a server and domain) and publish a strength-tested build
 
 ---

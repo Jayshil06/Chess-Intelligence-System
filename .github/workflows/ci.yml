@@ -59,3 +59,24 @@ jobs:
       - run: ctest --test-dir build-asan --output-on-failure
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
+  docker-e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t chess-intelligence .
+      - run: docker run -d --name app -p 8000:8000 chess-intelligence
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+        working-directory: dashboard
+      - name: Browser end-to-end suite against the production image (uses the runner's Chrome)
+        working-directory: dashboard
+        run: |
+          timeout 60 sh -c 'until curl -sf localhost:8000/api/health; do sleep 1; done'
+          npm run e2e
+      - if: failure()
+        run: docker logs app

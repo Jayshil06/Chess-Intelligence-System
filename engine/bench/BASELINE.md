@@ -74,3 +74,14 @@ Measured on the same machine (GCC 16.2, `-O3 -flto`), against the build from com
 | `chess_engine bench 7` speed | 8.72M nps | 9.85M nps (+13%) |
 | Match, 200 games, 1 s + 0.02 s, paired openings | baseline | +60 =99 −41, **+33 Elo [−1, +68]**, no forfeits or illegal moves |
 | Perft gate (now on `generate_legal_moves`) | 5/5 | 5/5 |
+
+## NNUE inference: compile-time hidden-layer size (2026-12-05)
+
+`hidden_sums<L1>` keeps the 32 hidden-layer sums in registers instead of reloading them for each of the 256 inputs.
+Results are bit-identical (same `bench 7` node count, 9,731,195).
+
+| Check | Before | After |
+|---|---|---|
+| `chess_engine bench 7` with the 2.4M-position network | 1.45M nps | 1.92M nps (+32%) |
+| Same, accumulator updates only (forward pass skipped, for reference) | 6.39M nps | — |
+| Classical evaluation, for comparison | 10.7M nps | 10.7M nps |

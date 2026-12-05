@@ -3,7 +3,7 @@
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg?style=flat-square&logo=c%2B%2B)](https://en.cppreference.com/w/cpp/23)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C.svg?style=flat-square&logo=cmake)](https://cmake.org/)
 [![CI](https://github.com/Jayshil06/Chess-Intelligence-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Jayshil06/Chess-Intelligence-System/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-195%20Passing-brightgreen.svg?style=flat-square)](./.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-198%20Passing-brightgreen.svg?style=flat-square)](./.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](./LICENSE)
 
 A chess intelligence platform built around a **perft-verified C++23 bitboard engine** that speaks UCI.
@@ -79,7 +79,7 @@ React + TypeScript (Vite) with five pages:
 - **Engine** and **Home**: engine status, strength levels, and how the engine works.
 
 ### 🗓️ Not done yet
-- **NNUE strength**: the training and inference pipeline is complete, but a network trained on a large dataset has not yet been shown to beat the classical evaluation in an SPRT match.
+- **NNUE at equal time**: a network trained on 2.4M Lichess positions evaluates better than the classical evaluation (+66 Elo at equal depth, SPRT accepted), but its float inference searches about 5.6x fewer nodes per second, so at equal time it is still about 186 Elo weaker. Closing the gap needs SIMD int8 inference in the engine; the classical evaluation stays the default until then.
 
 ---
 
@@ -206,12 +206,23 @@ chess-blunders games.pgn ./build_release/engine/chess_engine --depth 8 --thresho
 chess-train features.parquet                            # records a run in experiments/runs/
 
 # NNUE: label positions with the engine, train, then load the network into the engine
-chess-label positions.parquet labelled.parquet ./build_release/engine/chess_engine --depth 6 --workers 8
+chess-label positions.parquet labelled.parquet ./build_release/engine/chess_engine --depth 4 --workers 12
 chess-nnue labelled.parquet net.nnue --epochs 20
 chess-match ./build_release/engine/chess_engine ./build_release/engine/chess_engine \
-    --option1 EvalFile=net.nnue --games 400 --tc 10+0.1 --sprt 0 5
+    --option1 EvalFile=net.nnue --games 400 --depth 5 --sprt 0 10    # evaluation quality; use --tc for playing strength
 ```
-Ingestion runs at roughly 220 games/s and feature extraction at roughly 11K positions/s on one core.
+Ingestion runs at roughly 440 games/s, feature extraction at roughly 11K positions/s on one core, and depth-4
+labelling at roughly 500 positions/s with 12 engine processes.
+
+**Measured NNUE run** (Lichess standard rated games, January 2013: 121,332 games, every 3rd position after ply 8,
+2,437,039 positions labelled at depth 4, 20 epochs, 768→2×128→32→1):
+
+| Check | Result |
+|---|---|
+| Validation loss (win probability MSE) | 0.0083, vs 0.0128 for material alone and 0.0451 for a constant |
+| Equal depth (depth 5), NNUE vs classical | +41 =115 −10, **+66 Elo [+37, +95]**, SPRT H1 after 166 games |
+| Equal time (1 s + 0.02 s), NNUE vs classical | +10 =29 −57, −186 Elo [−255, −128], SPRT H0 after 96 games |
+| Search speed (`bench 7`) | 1.92M nps with NNUE, 10.7M nps classical |
 
 ---
 
@@ -226,7 +237,8 @@ Ingestion runs at roughly 220 games/s and feature extraction at roughly 11K posi
   - [x] PGN ingestion pipeline, feature engineering, and self-play/Elo/SPRT harness (moved ahead of ML so every engine change can be measured)
   - [x] Analytics (openings, Elo calibration, players, blunders), classical ML baselines, experiment tracking
   - [x] Engine-labelled data, PyTorch NNUE training, and C++ NNUE inference in the engine
-  - [ ] Train a network on a large dataset and confirm it beats the classical evaluation by SPRT
+  - [x] Train a network on a large dataset (2.4M positions from 121K Lichess games) and confirm by SPRT that it evaluates better than the classical evaluation (+66 Elo at equal depth)
+  - [ ] Make NNUE inference fast enough (SIMD int8) to beat the classical evaluation at equal time as well (currently about −186 Elo)
 - [ ] **Steps 35–38 — FastAPI Service, React Dashboard & Portfolio Release**: Web microservice, interactive UI, self-play ELO evaluation, and portfolio release.
   - [x] FastAPI service for games and analysis, with tests against the real engine
   - [x] Multi-page web app to play, analyse, and replay games against the engine

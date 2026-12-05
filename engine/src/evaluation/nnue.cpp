@@ -58,20 +58,38 @@ void unload() noexcept {
     detail::g_network.reset();
 }
 
-int evaluate(const Position& pos) noexcept {
-    const Network& net = *detail::g_network;
-    std::array<float, MAX_L1> h{};
-    std::copy(net.l1_bias.begin(), net.l1_bias.end(), h.begin());
+namespace {
 
-    // Side to move's accumulator feeds the first half of the inputs, the opponent's the second
-    const Accumulator* sides[2] = {&pos.accumulator(pos.side_to_move()), &pos.accumulator(~pos.side_to_move())};
+// Hidden-layer sums. With L1 fixed at compile time the sums stay in registers across all inputs;
+// L1 == 0 is the general fallback for other layer sizes
+template <size_t L1>
+void hidden_sums(const Network& net, const Accumulator* const sides[2], float* h) noexcept {
+    const size_t l1 = L1 ? L1 : net.l1;
+    std::array<float, L1 ? L1 : MAX_L1> sum;
+    std::copy_n(net.l1_bias.data(), l1, sum.begin());
     for (size_t s = 0; s < 2; ++s) {
         for (size_t i = 0; i < net.hidden; ++i) {
             const int a = std::clamp<int>((*sides[s])[i], 0, QA);
             if (a == 0) continue;  // Clipped ReLU zeros contribute nothing
-            const float* w = net.l1_weight.data() + (s * net.hidden + i) * net.l1;
-            for (size_t j = 0; j < net.l1; ++j) h[j] += w[j] * static_cast<float>(a);
+            const float* w = net.l1_weight.data() + (s * net.hidden + i) * l1;
+            for (size_t j = 0; j < l1; ++j) sum[j] += w[j] * static_cast<float>(a);
         }
+    }
+    std::copy_n(sum.begin(), l1, h);
+}
+
+} // namespace
+
+int evaluate(const Position& pos) noexcept {
+    const Network& net = *detail::g_network;
+    std::array<float, MAX_L1> h;
+
+    // Side to move's accumulator feeds the first half of the inputs, the opponent's the second
+    const Accumulator* sides[2] = {&pos.accumulator(pos.side_to_move()), &pos.accumulator(~pos.side_to_move())};
+    switch (net.l1) {
+        case 16: hidden_sums<16>(net, sides, h.data()); break;
+        case 32: hidden_sums<32>(net, sides, h.data()); break;  // The trainer's default
+        default: hidden_sums<0>(net, sides, h.data()); break;
     }
 
     float out = net.out_bias;

@@ -13,6 +13,7 @@ import chess.pgn
 from .engine import Score
 
 COLUMNS = "id, player_color, level, start_fen, moves, created, resigned, cp, mate"
+UNPLAYED_TTL = 24 * 3600  # Seconds before a game without a single player move is deleted
 
 
 @dataclass
@@ -80,6 +81,11 @@ class GameStore:
     def __init__(self, path: str = ":memory:") -> None:
         self._db = sqlite3.connect(path)
         self._db.execute(f"CREATE TABLE IF NOT EXISTS games ({COLUMNS}, PRIMARY KEY (id))")
+        # Abandoned or scripted games (at most the engine's first move, so no space in `moves`) would otherwise
+        # pile up forever; every game the player actually played in is kept
+        with self._db:
+            self._db.execute("DELETE FROM games WHERE created < ? AND instr(trim(moves), ' ') = 0",
+                             (time.time() - UNPLAYED_TTL,))
         self._games: dict[int, Game] = {}
         for game_id, color, level, start_fen, moves, created, resigned, cp, mate in self._db.execute(
                 f"SELECT {COLUMNS} FROM games"):

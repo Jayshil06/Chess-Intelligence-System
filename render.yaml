@@ -1,0 +1,15 @@
+# Render Blueprint: New > Blueprint in the Render dashboard, connect this repository, Apply.
+# Builds the Dockerfile and serves the app over HTTPS at https://<name>.onrender.com.
+# The free plan has no persistent disk: games are lost when the service restarts or redeploys.
+# For persistence, switch to a paid plan and add a disk mounted at /data (where CHESS_DB points).
+services:
+  - type: web
+    name: chess-intelligence
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8000" # The port uvicorn listens on in the image
+      - key: FORWARDED_ALLOW_IPS
+        value: "*" # Trust Render's proxy, so rate limits see each player's own address

@@ -67,7 +67,7 @@ playing and analysing games against the engine are implemented and tested (see t
 ### ✅ Built: FastAPI Service (`api/`)
 - Games against the engine: create (either colour, 8 strength levels, optional starting FEN), move, undo, resign, and PGN export. Every move is validated server-side.
 - Position analysis: evaluation, best move, and principal variation, capped at 5 s; at most two analyses run or wait at once (others get 429), so games never queue far behind them.
-- Games are saved to SQLite (`CHESS_DB`, default `data/games.sqlite3`) on every move, so they survive restarts. Game ids are random, so nobody can guess another player's game.
+- Games are saved to SQLite (`CHESS_DB`, default `data/games.sqlite3`) on every move, so they survive restarts. Game ids are random, so nobody can guess another player's game. Each client can start 30 games per 10 minutes (then 429), and games without a single player move are deleted after a day, so scripts cannot fill the store.
 - One shared UCI engine process, restarted automatically if it crashes or hangs; also serves the built web app, so a single command runs everything. Changes to a game are serialized, so an undo cannot race the engine's reply.
 - Interactive API documentation at `/docs` (Swagger UI) and `/redoc`, with tags, examples, and error responses; `/api/health` also pings the engine.
 
@@ -90,6 +90,7 @@ Chess-Intelligence-System/
 ├── CMakeLists.txt           # Root CMake configuration
 ├── Dockerfile               # Production image: engine + web app + API
 ├── docker-compose.yml       # App + Caddy (automatic HTTPS); Caddyfile configures the proxy
+├── render.yaml              # Render Blueprint: one-click hosted deployment of the Dockerfile
 ├── .github/workflows/ci.yml # CI: engine + perft gate, Python + API tests, web app build, ASan/UBSan, Docker E2E
 │
 ├── engine/                  # C++23 chess engine  [built]
@@ -140,6 +141,12 @@ DOMAIN=chess.example.com docker compose up -d --build
 ```
 Caddy obtains and renews the TLS certificate, redirects HTTP to HTTPS, compresses responses, and adds security
 headers. Without `DOMAIN` it serves `https://localhost` with a local certificate.
+
+### Deploy to Render (no server to manage)
+[`render.yaml`](render.yaml) is a Render Blueprint: in the Render dashboard choose **New > Blueprint**, connect
+this repository, and apply. Render builds the Dockerfile and serves the app over HTTPS at
+`https://chess-intelligence.onrender.com` (or a similar free subdomain). On the free plan the service sleeps when idle
+and games are lost on restart; add a disk at `/data` on a paid plan to keep them.
 
 ### End-to-end tests
 With the app running, `npm run e2e` in `dashboard/` plays through the whole app in your installed Chrome (new game,

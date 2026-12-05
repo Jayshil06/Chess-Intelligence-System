@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,7 +18,7 @@ import chess
 import chess.engine
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -29,6 +31,9 @@ from .games import Game, GameStore
 DASHBOARD = REPO / "dashboard" / "dist"
 # At most two analyses running or queued, so one client cannot make every game wait behind the shared engine
 ANALYSIS_SLOTS = asyncio.Semaphore(2)
+# New games per client per window: generous for players, but stops a script from filling the game store
+CREATE_LIMIT, CREATE_WINDOW = 30, 600.0
+recent_creates: dict[str, deque[float]] = {}
 
 
 class ErrorOut(BaseModel):
@@ -140,6 +145,13 @@ app = FastAPI(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
+@app.exception_handler(chess.engine.EngineError)
+@app.exception_handler(TimeoutError)
+async def engine_failed(_request: Request, _exc: Exception) -> JSONResponse:
+    """The engine crashed or hung; EngineService has already started a fresh one, so a retry will work."""
+    return JSONResponse({"detail": "the engine failed and was restarted; please try again"}, status_code=503)
+
+
 def engine(request: Request) -> EngineService:
     return request.app.state.engine
 
@@ -184,6 +196,21 @@ async def engine_reply(request: Request, game: Game) -> None:
         request.app.state.games.save(game)
 
 
+def check_create_rate(request: Request) -> None:
+    """429 once a client has created CREATE_LIMIT games within CREATE_WINDOW seconds."""
+    now = time.monotonic()
+    if len(recent_creates) > 10_000:  # Forget clients that have been quiet for a whole window
+        for host in [h for h, s in recent_creates.items() if now - s[-1] > CREATE_WINDOW]:
+            del recent_creates[host]
+    # The real client address: uvicorn runs with --proxy-headers behind Caddy
+    stamps = recent_creates.setdefault(request.client.host if request.client else "unknown", deque())
+    while stamps and now - stamps[0] > CREATE_WINDOW:
+        stamps.popleft()
+    if len(stamps) >= CREATE_LIMIT:
+        raise HTTPException(429, "too many new games from this address; try again in a few minutes")
+    stamps.append(now)
+
+
 def describe_limit(limit: chess.engine.Limit) -> str:
     return f"depth {limit.depth}" if limit.depth else f"{limit.time:g} s per move"
 
@@ -210,10 +237,12 @@ async def engine_info(request: Request) -> dict[str, object]:
     }
 
 
-@app.post("/api/games", status_code=201, tags=["games"], responses=BAD_REQUEST)
+@app.post("/api/games", status_code=201, tags=["games"],
+          responses={**BAD_REQUEST, 429: {"model": ErrorOut, "description": "Too many new games from this client"}})
 async def create_game(request: Request, body: NewGame) -> GameOut:
     """Start a game. If the engine has the first move, it is already played in the response."""
     board = parse_board(body.fen) if body.fen is not None else chess.Board()
+    check_create_rate(request)
     color = chess.WHITE if body.player_color == "white" else chess.BLACK
     evaluation = None
     if board.turn != color and board.outcome() is None:  # Before storing, so a failure leaves no stuck game

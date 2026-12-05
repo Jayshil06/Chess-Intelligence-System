@@ -10,6 +10,7 @@ import chess
 import chess.engine
 from fastapi.testclient import TestClient
 
+from app import main
 from app.engine import find_engine
 from app.main import ANALYSIS_SLOTS, app
 
@@ -82,10 +83,10 @@ class ApiTest(unittest.TestCase):
         game = self.new_game()
         broken = AsyncMock(side_effect=chess.engine.EngineError("engine failed"))
         with patch.object(app.state.engine, "best_move", broken):
-            with self.assertRaises(chess.engine.EngineError):
-                self.client.post(f"/api/games/{game['id']}/moves", json={"move": "e2e4"})
-            with self.assertRaises(chess.engine.EngineError):  # Engine moves first: no game is stored
-                self.client.post("/api/games", json={"level": 1, "player_color": "black"})
+            response = self.client.post(f"/api/games/{game['id']}/moves", json={"move": "e2e4"})
+            self.assertEqual(response.status_code, 503)
+            response = self.client.post("/api/games", json={"level": 1, "player_color": "black"})
+            self.assertEqual(response.status_code, 503)  # Engine moves first: no game is stored
         game = self.client.get(f"/api/games/{game['id']}").json()
         self.assertEqual((game["moves"], game["turn"]), ([], "white"))  # Not stuck waiting for the engine
         game = self.client.post(f"/api/games/{game['id']}/moves", json={"move": "e2e4"}).json()
@@ -145,6 +146,15 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/analyze", json={"fen": chess.STARTING_FEN,
                                                                 "movetime_ms": 10_000}).status_code, 422)
 
+    def test_game_creation_is_rate_limited(self):
+        main.recent_creates.clear()
+        with patch.object(main, "CREATE_LIMIT", 2):
+            self.new_game()
+            self.new_game()
+            response = self.client.post("/api/games", json={"level": 1})
+            self.assertEqual(response.status_code, 429)
+        main.recent_creates.clear()
+
     def test_analysis_rejected_when_slots_are_full(self):
         for _ in range(2):
             asyncio.run(ANALYSIS_SLOTS.acquire())  # Never waits while a slot is free, so no event loop is bound
@@ -159,8 +169,7 @@ class ApiTest(unittest.TestCase):
         service = app.state.engine
         os.kill(service._transport.get_pid(), signal.SIGTERM)
         body = {"fen": chess.STARTING_FEN, "movetime_ms": 50}
-        with self.assertRaises(chess.engine.EngineTerminatedError):
-            self.client.post("/api/analyze", json=body)
+        self.assertEqual(self.client.post("/api/analyze", json=body).status_code, 503)  # The request it broke
         self.assertEqual(self.client.post("/api/analyze", json=body).status_code, 200)
         self.assertEqual(self.client.post("/api/analyze", json={"fen": "8/8/8/8/8/8/8/Kk6 w - - 0 1"}).status_code, 400)
 

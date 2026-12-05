@@ -10,6 +10,19 @@ interface MoveListProps {
   onSelectPly?: (ply: number) => void;
 }
 
+/** Arrow keys step through moves (-1 / +1), except while typing in a field. */
+export function useArrowKeys(onStep: (delta: -1 | 1) => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === 'ArrowLeft') onStep(-1);
+      if (e.key === 'ArrowRight') onStep(1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onStep]);
+}
+
 export function MoveList({ moves, startFen, activePly = moves.length, onSelectPly }: MoveListProps) {
   const listRef = useRef<HTMLOListElement>(null);
   const offset = startFen.split(' ')[1] === 'b' ? 1 : 0;

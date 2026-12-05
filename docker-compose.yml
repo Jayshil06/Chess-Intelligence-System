@@ -1,0 +1,27 @@
+# Production stack: DOMAIN=chess.example.com docker compose up -d --build
+# Caddy obtains and renews the TLS certificate for DOMAIN (point its DNS here, open ports 80 and 443).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - chess-data:/data
+    environment:
+      FORWARDED_ALLOW_IPS: "*" # Only Caddy can reach the app; trust its X-Forwarded-* headers
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  chess-data:
+  caddy-data:

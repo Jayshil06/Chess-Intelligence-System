@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+.vscode
+.ruff_cache
+**/__pycache__
+**/.pytest_cache
+**/*.egg-info
+build*
+data
+models
+experiments
+python
+dashboard/node_modules
+dashboard/dist
+dashboard/*.tsbuildinfo

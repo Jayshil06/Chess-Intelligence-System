@@ -67,6 +67,7 @@ models/checkpoints/*
 models/exported/*
 models/nnue/*
 experiments/runs/
+data/*.sqlite3*
 
 # OS generated
 .DS_Store

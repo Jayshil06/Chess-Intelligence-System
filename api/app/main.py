@@ -1,18 +1,21 @@
 """FastAPI service: play games against the engine and analyse positions.
 
 Run: uvicorn app.main:app --port 8000   (serves the built dashboard too, if dashboard/dist exists)
+Games are stored in CHESS_DB (default data/games.sqlite3).
 """
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import chess
 import chess.engine
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,9 +29,19 @@ from .games import Game, GameStore
 DASHBOARD = REPO / "dashboard" / "dist"
 
 
+class ErrorOut(BaseModel):
+    detail: str
+
+
+Responses = dict[int | str, dict[str, Any]]
+NOT_FOUND: Responses = {404: {"model": ErrorOut, "description": "Game not found"}}
+CONFLICT: Responses = {409: {"model": ErrorOut, "description": "Not allowed in the game's current state"}}
+BAD_REQUEST: Responses = {400: {"model": ErrorOut, "description": "Invalid FEN or illegal move"}}
+
+
 class MoveOut(BaseModel):
-    uci: str
-    san: str
+    uci: str = Field(examples=["e2e4"])
+    san: str = Field(examples=["e4"])
 
 
 class GameOut(BaseModel):
@@ -49,18 +62,19 @@ class GameOut(BaseModel):
 
 class NewGame(BaseModel):
     player_color: Literal["white", "black"] = "white"
-    level: int = Field(default=4, ge=1, le=max(LEVELS))
-    fen: str | None = None
+    level: int = Field(default=4, ge=1, le=max(LEVELS), description="Engine strength, 1 (weakest) to 8")
+    fen: str | None = Field(default=None, description="Starting position; the standard start when omitted")
 
 
 class PlayerMove(BaseModel):
-    move: str = Field(description="UCI move, e.g. e2e4 or e7e8q")
+    move: str = Field(description="UCI move, e.g. e2e4 or e7e8q", examples=["e2e4"])
 
 
 class AnalyzeRequest(BaseModel):
-    fen: str
-    depth: int | None = Field(default=None, ge=1, le=20)
-    movetime_ms: int | None = Field(default=None, ge=10, le=10_000)
+    fen: str = Field(examples=[chess.STARTING_FEN])
+    depth: int | None = Field(default=None, ge=1, le=20, description="Search depth; capped at 10 s of thinking")
+    movetime_ms: int | None = Field(default=None, ge=10, le=10_000,
+                                    description="Think time when no depth is given (default 1000)")
 
 
 class AnalysisOut(BaseModel):
@@ -99,13 +113,29 @@ def parse_board(fen: str) -> chess.Board:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     service = EngineService(find_engine(), os.environ.get("CHESS_EVALFILE"))
     await service.start()
+    db = os.environ.get("CHESS_DB") or str(REPO / "data" / "games.sqlite3")
+    if db != ":memory:":
+        Path(db).parent.mkdir(parents=True, exist_ok=True)
     app.state.engine = service
-    app.state.games = GameStore()
+    app.state.games = GameStore(db)
     yield
+    app.state.games.close()
     await service.stop()
 
 
-app = FastAPI(title="Chess Intelligence API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="Chess Intelligence API",
+    version="0.1.0",
+    description="Play games against the Chess Intelligence engine and analyse positions. "
+    "Moves use UCI notation (e2e4, e7e8q); evaluations are from White's point of view.",
+    openapi_tags=[
+        {"name": "engine", "description": "Service and engine status"},
+        {"name": "games", "description": "Games against the engine, saved across restarts"},
+        {"name": "analysis", "description": "Evaluate any position"},
+    ],
+    lifespan=lifespan,
+)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 def engine(request: Request) -> EngineService:
@@ -139,22 +169,31 @@ def game_out(game: Game) -> GameOut:
 
 
 async def engine_reply(request: Request, game: Game) -> None:
-    if game.engine_to_move:
-        move, game.evaluation = await engine(request).best_move(game.board, game.level)
-        game.board.push(move)
+    try:
+        if game.engine_to_move:
+            move, game.evaluation = await engine(request).best_move(game.board, game.level)
+            game.board.push(move)
+    finally:  # Save the player's move even if the engine fails, so memory and disk agree
+        request.app.state.games.save(game)
 
 
 def describe_limit(limit: chess.engine.Limit) -> str:
     return f"depth {limit.depth}" if limit.depth else f"{limit.time:g} s per move"
 
 
-@app.get("/api/health")
+@app.get("/api/health", tags=["engine"], responses={503: {"model": ErrorOut, "description": "Engine not responding"}})
 async def health(request: Request) -> dict[str, str]:
+    """Liveness check that also pings the engine process."""
+    try:
+        await asyncio.wait_for(engine(request).ping(), 15)  # Waits behind searches of up to 10 s
+    except (RuntimeError, chess.engine.EngineError, TimeoutError) as exc:
+        raise HTTPException(503, "engine not responding") from exc
     return {"status": "ok", "engine": engine(request).name}
 
 
-@app.get("/api/engine")
+@app.get("/api/engine", tags=["engine"])
 async def engine_info(request: Request) -> dict[str, object]:
+    """Engine name, evaluation type, and the search limit of each strength level."""
     service = engine(request)
     return {
         "name": service.name,
@@ -164,8 +203,9 @@ async def engine_info(request: Request) -> dict[str, object]:
     }
 
 
-@app.post("/api/games", status_code=201)
+@app.post("/api/games", status_code=201, tags=["games"], responses=BAD_REQUEST)
 async def create_game(request: Request, body: NewGame) -> GameOut:
+    """Start a game. If the engine has the first move, it is already played in the response."""
     board = parse_board(body.fen) if body.fen is not None else chess.Board()
     color = chess.WHITE if body.player_color == "white" else chess.BLACK
     game = request.app.state.games.create(color, body.level, board)
@@ -173,67 +213,79 @@ async def create_game(request: Request, body: NewGame) -> GameOut:
     return game_out(game)
 
 
-@app.get("/api/games")
+@app.get("/api/games", tags=["games"])
 async def list_games(request: Request) -> list[GameOut]:
+    """All games, newest first."""
     return [game_out(game) for game in request.app.state.games.all()]
 
 
-@app.get("/api/games/{game_id}")
+@app.get("/api/games/{game_id}", tags=["games"], responses=NOT_FOUND)
 async def read_game(request: Request, game_id: int) -> GameOut:
+    """One game with its moves, status, and legal moves."""
     return game_out(get_game(request, game_id))
 
 
-@app.post("/api/games/{game_id}/moves")
+@app.post("/api/games/{game_id}/moves", tags=["games"], responses={**BAD_REQUEST, **NOT_FOUND, **CONFLICT})
 async def play_move(request: Request, game_id: int, body: PlayerMove) -> GameOut:
+    """Play the player's move; the response includes the engine's reply."""
     game = get_game(request, game_id)
-    if game.is_over:
-        raise HTTPException(409, "game is over")
-    if game.board.turn != game.player_color:
-        raise HTTPException(409, "not your turn")
-    try:
-        move = game.board.parse_uci(body.move)
-    except ValueError as exc:
-        raise HTTPException(400, f"illegal move: {body.move}") from exc
-    if not move:  # parse_uci accepts the null move "0000"
-        raise HTTPException(400, f"illegal move: {body.move}")
-    game.board.push(move)
-    await engine_reply(request, game)
+    async with game.lock:
+        if game.is_over:
+            raise HTTPException(409, "game is over")
+        if game.board.turn != game.player_color:
+            raise HTTPException(409, "not your turn")
+        try:
+            move = game.board.parse_uci(body.move)
+        except ValueError as exc:
+            raise HTTPException(400, f"illegal move: {body.move}") from exc
+        if not move:  # parse_uci accepts the null move "0000"
+            raise HTTPException(400, f"illegal move: {body.move}")
+        game.board.push(move)
+        await engine_reply(request, game)
     return game_out(game)
 
 
-@app.post("/api/games/{game_id}/undo")
+@app.post("/api/games/{game_id}/undo", tags=["games"], responses={**NOT_FOUND, **CONFLICT})
 async def undo_move(request: Request, game_id: int) -> GameOut:
+    """Take back the player's last move and the engine's reply. Also reopens a resigned game."""
     game = get_game(request, game_id)
-    try:
-        game.undo()
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
+    async with game.lock:
+        try:
+            game.undo()
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        request.app.state.games.save(game)
     return game_out(game)
 
 
-@app.post("/api/games/{game_id}/resign")
+@app.post("/api/games/{game_id}/resign", tags=["games"], responses={**NOT_FOUND, **CONFLICT})
 async def resign(request: Request, game_id: int) -> GameOut:
+    """Resign the game; the engine wins."""
     game = get_game(request, game_id)
-    if game.is_over:
-        raise HTTPException(409, "game is over")
-    game.resigned = True
+    async with game.lock:
+        if game.is_over:
+            raise HTTPException(409, "game is over")
+        game.resigned = True
+        request.app.state.games.save(game)
     return game_out(game)
 
 
-@app.get("/api/games/{game_id}/pgn", response_class=PlainTextResponse)
+@app.get("/api/games/{game_id}/pgn", response_class=PlainTextResponse, tags=["games"], responses=NOT_FOUND)
 async def game_pgn(request: Request, game_id: int) -> str:
+    """The game in PGN format."""
     return get_game(request, game_id).pgn(engine(request).name)
 
 
-@app.post("/api/analyze")
+@app.post("/api/analyze", tags=["analysis"], responses=BAD_REQUEST)
 async def analyze(request: Request, body: AnalyzeRequest) -> AnalysisOut:
+    """Evaluation, best move, and principal variation for a position."""
     board = parse_board(body.fen)
     outcome = board.outcome(claim_draw=False)
     if outcome is not None:
         return AnalysisOut(fen=board.fen(), status=outcome.termination.name.lower(), score=None,
                            best_move=None, pv=[], depth=0, nodes=0)
     if body.depth is not None:
-        limit = chess.engine.Limit(depth=body.depth)
+        limit = chess.engine.Limit(depth=body.depth, time=10)  # Deep searches can take minutes; the engine is shared
     else:  # Time-bounded by default: deep fixed-depth searches can take minutes
         limit = chess.engine.Limit(time=(body.movetime_ms or 1000) / 1000)
     result = await engine(request).analyse(board, limit)

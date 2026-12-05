@@ -1,18 +1,22 @@
-import { Chess } from 'chess.js';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, Play } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, errorText } from '../api.ts';
 import type { GameState } from '../api.ts';
-import { LEVEL_NAMES, statusText } from '../chess-utils.ts';
+import { LEVEL_NAMES, outcome, positionsOf, statusText } from '../chess-utils.ts';
 import { Board } from '../components/Board.tsx';
-import { MoveList } from '../components/MoveList.tsx';
+import { MoveList, useArrowKeys } from '../components/MoveList.tsx';
+import { PlayerBar } from '../components/PlayerBar.tsx';
+import { useTitle } from '../Layout.tsx';
+
+const OUTCOME_TEXT = { win: 'Won', loss: 'Lost', draw: 'Draw' };
 
 export function Games() {
   const { gameId } = useParams();
   const navigate = useNavigate();
   const [games, setGames] = useState<GameState[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useTitle(gameId ? `Game #${gameId} replay` : 'Games');
 
   useEffect(() => {
     api.listGames().then(setGames, (e) => setError(errorText(e)));
@@ -24,7 +28,7 @@ export function Games() {
     <div className="games-layout">
       <section className="panel">
         <h1>Games</h1>
-        <p className="muted">Games played since the server started.</p>
+        <p className="muted">Every game played against the engine.</p>
         {error && <p className="error">{error}</p>}
         {games?.length === 0 && (
           <p>
@@ -32,19 +36,22 @@ export function Games() {
           </p>
         )}
         <ul className="game-list">
-          {games?.map((g) => (
-            <li key={g.id}>
-              <button className={g.id === selected?.id ? 'selected' : ''} onClick={() => navigate(`/games/${g.id}`)}>
-                <span className="game-title">Game #{g.id}</span>
-                <span className="muted">
-                  {new Date(g.created * 1000).toLocaleTimeString()} · you played {g.player_color} · level {g.level}
-                </span>
-                <span className={`result ${g.status === 'active' ? 'live' : ''}`}>
-                  {g.status === 'active' ? 'In progress' : g.result} · {g.moves.length} plies
-                </span>
-              </button>
-            </li>
-          ))}
+          {games?.map((g) => {
+            const o = outcome(g.result, g.player_color);
+            return (
+              <li key={g.id}>
+                <button className={g.id === selected?.id ? 'selected' : ''} onClick={() => navigate(`/games/${g.id}`)}>
+                  <span className="game-title">Game #{g.id}</span>
+                  <span className="muted">
+                    {new Date(g.created * 1000).toLocaleString()} · you played {g.player_color} · level {g.level}
+                  </span>
+                  <span className={`result ${o ?? 'live'}`}>
+                    {o ? `${OUTCOME_TEXT[o]} ${g.result}` : 'In progress'} · {g.moves.length} plies
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </section>
       {selected ? <Replay key={selected.id} game={selected} /> : games && games.length > 0 && (
@@ -59,37 +66,26 @@ function Replay({ game }: { game: GameState }) {
   const [ply, setPly] = useState(last);
 
   // Every position of the game, computed once instead of replaying moves on each step
-  const positions = useMemo(() => {
-    const chess = new Chess(game.start_fen);
-    const result = [{ fen: chess.fen(), inCheck: chess.inCheck() }];
-    for (const move of game.moves) {
-      chess.move(move.uci);
-      result.push({ fen: chess.fen(), inCheck: chess.inCheck() });
-    }
-    return result;
-  }, [game]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') setPly((p) => Math.max(0, p - 1));
-      if (e.key === 'ArrowRight') setPly((p) => Math.min(last, p + 1));
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [last]);
+  const positions = useMemo(() => positionsOf(game.start_fen, game.moves), [game]);
+  useArrowKeys((delta) => setPly((p) => Math.min(last, Math.max(0, p + delta))));
 
   const { fen, inCheck } = positions[ply];
+  const top = game.player_color === 'white' ? 'black' : 'white';
 
   return (
     <div className="game-layout">
-      <div className="board-column">
-        <Board
-          fen={fen}
-          orientation={game.player_color}
-          legalMoves={[]}
-          lastMove={ply > 0 ? game.moves[ply - 1].uci : null}
-          inCheck={inCheck}
-        />
+      <div className="board-area">
+        <PlayerBar game={game} color={top} fen={fen} />
+        <div className="board-column">
+          <Board
+            fen={fen}
+            orientation={game.player_color}
+            legalMoves={[]}
+            lastMove={ply > 0 ? game.moves[ply - 1].uci : null}
+            inCheck={inCheck}
+          />
+        </div>
+        <PlayerBar game={game} color={game.player_color} fen={fen} />
       </div>
       <aside className="panel side">
         <h2>Game #{game.id}</h2>

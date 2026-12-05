@@ -9,6 +9,7 @@ import { bestMoveArrow, formatScore } from '../chess-utils.ts';
 import { Board } from '../components/Board.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
 import { MoveList } from '../components/MoveList.tsx';
+import { useTitle } from '../Layout.tsx';
 
 const START_FEN = new Chess().fen();
 const THINK_TIMES = [250, 500, 1000, 2000, 5000];
@@ -29,6 +30,7 @@ export function Analysis() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
+  useTitle('Analysis');
 
   const fen = plies.at(-1)?.fen ?? startFen;
   const { position, legalMoves } = useMemo(() => {

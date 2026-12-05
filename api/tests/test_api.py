@@ -1,3 +1,6 @@
+import os
+import threading
+import time
 import unittest
 
 import chess
@@ -18,6 +21,7 @@ class ApiTest(unittest.TestCase):
             find_engine()
         except FileNotFoundError as exc:
             raise unittest.SkipTest("build the engine or set CHESS_ENGINE to run API tests") from exc
+        os.environ["CHESS_DB"] = ":memory:"  # Keep tests out of data/games.sqlite3
         cls.ctx = TestClient(app)
         cls.client = cls.ctx.__enter__()
 
@@ -84,6 +88,23 @@ class ApiTest(unittest.TestCase):
         self.assertIn("1. e4", pgn)
         self.assertIn('[Result "0-1"]', pgn)
         self.assertIn(game["id"], [g["id"] for g in self.client.get("/api/games").json()])
+
+    def test_undo_waits_for_engine_reply(self):
+        game = self.new_game(level=8)  # The engine thinks for 1 s
+        mover = threading.Thread(target=self.client.post, args=(f"/api/games/{game['id']}/moves",),
+                                 kwargs={"json": {"move": "e2e4"}})
+        mover.start()
+        time.sleep(0.3)
+        self.client.post(f"/api/games/{game['id']}/undo")
+        mover.join()
+        final = self.client.get(f"/api/games/{game['id']}").json()
+        self.assertEqual((final["moves"], final["turn"]), ([], "white"))
+
+    def test_openapi_docs(self):
+        self.assertEqual(self.client.get("/docs").status_code, 200)
+        spec = self.client.get("/openapi.json").json()
+        move = spec["paths"]["/api/games/{game_id}/moves"]["post"]
+        self.assertEqual((move["tags"], sorted(move["responses"])), (["games"], ["200", "400", "404", "409", "422"]))
 
     def test_analyze(self):
         result = self.client.post("/api/analyze", json={"fen": chess.STARTING_FEN, "depth": 5}).json()

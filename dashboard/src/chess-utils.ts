@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
 import type { Color, MoveInfo, Score } from './api.ts';
 
@@ -27,6 +28,13 @@ export function formatScore(score: Score | null): string {
   return `${pawns > 0 ? '+' : ''}${pawns.toFixed(2)}`;
 }
 
+/** Compact evaluation-bar label: pawns to one decimal or moves to mate, without a sign. */
+export function evalLabel(score: Score | null): string {
+  if (!score) return '—';
+  if (score.mate !== null) return `M${Math.abs(score.mate)}`;
+  return (Math.abs(score.cp ?? 0) / 100).toFixed(1);
+}
+
 /** White's share of the evaluation bar, 0-100, using the same logistic scale as the engine. */
 export function whiteShare(score: Score | null): number {
   if (!score) return 50;
@@ -45,13 +53,59 @@ const RESULT_TEXT: Record<string, string> = {
   resigned: 'You resigned',
 };
 
+export const reasonText = (status: string) => RESULT_TEXT[status] ?? status.replaceAll('_', ' ');
+
+/** The finished game's result for the player, or null while it is in progress. */
+export function outcome(result: string | null, player: Color): 'win' | 'loss' | 'draw' | null {
+  if (!result || result === '*') return null;
+  if (result === '1/2-1/2') return 'draw';
+  return (result === '1-0') === (player === 'white') ? 'win' : 'loss';
+}
+
 /** A sentence for the game status from the player's point of view. */
 export function statusText(status: string, result: string | null, player: Color): string {
   if (status === 'active') return '';
-  const reason = RESULT_TEXT[status] ?? status.replaceAll('_', ' ');
-  if (result === '1/2-1/2' || !result) return reason;
-  const playerWon = (result === '1-0') === (player === 'white');
-  return status === 'resigned' ? reason : `${reason} — ${playerWon ? 'you win!' : 'the engine wins'}`;
+  const o = outcome(result, player);
+  if (!o || o === 'draw' || status === 'resigned') return reasonText(status);
+  return `${reasonText(status)} — ${o === 'win' ? 'you win!' : 'the engine wins'}`;
+}
+
+const VALUES: Record<string, number> = { q: 9, r: 5, b: 3, n: 3, p: 1 };
+
+function pieceCounts(fen: string): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const ch of fen.split(' ')[0]) if (/[a-z]/i.test(ch)) counts[ch] = (counts[ch] ?? 0) + 1;
+  return counts;
+}
+
+/**
+ * Pieces each side has captured since `startFen` (White's are Black's lowercase letters and vice versa),
+ * and White's material lead in pawns.
+ */
+export function material(startFen: string, fen: string) {
+  const start = pieceCounts(startFen);
+  const now = pieceCounts(fen);
+  const captured: Record<Color, string[]> = { white: [], black: [] };
+  let whiteLead = 0;
+  for (const piece of Object.keys(VALUES)) {
+    const upper = piece.toUpperCase();
+    whiteLead += VALUES[piece] * ((now[upper] ?? 0) - (now[piece] ?? 0));
+    // Promotions can leave more pieces than at the start; those count as nothing captured
+    captured.white.push(...Array<string>(Math.max(0, (start[piece] ?? 0) - (now[piece] ?? 0))).fill(piece));
+    captured.black.push(...Array<string>(Math.max(0, (start[upper] ?? 0) - (now[upper] ?? 0))).fill(upper));
+  }
+  return { captured, whiteLead };
+}
+
+/** The position before any move and after each one. */
+export function positionsOf(startFen: string, moves: MoveInfo[]): { fen: string; inCheck: boolean }[] {
+  const chess = new Chess(startFen);
+  const positions = [{ fen: chess.fen(), inCheck: chess.inCheck() }];
+  for (const move of moves) {
+    chess.move(move.uci);
+    positions.push({ fen: chess.fen(), inCheck: chess.inCheck() });
+  }
+  return positions;
 }
 
 /** Move list rows: [move number, white SAN, black SAN]. Handles games that start with Black to move. */

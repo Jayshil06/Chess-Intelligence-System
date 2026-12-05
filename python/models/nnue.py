@@ -156,8 +156,8 @@ def train(path: str | Path, *, hidden: int = 128, l1: int = 32, epochs: int = 20
 
     def val_metrics() -> tuple[float, float]:
         model.eval()
-        with torch.no_grad():
-            logits = model(stm[val].long(), nstm[val].long())
+        with torch.no_grad():  # In batches: one pass over millions of rows needs gigabytes of temporaries
+            logits = torch.cat([model(stm[part].long(), nstm[part].long()) for part in val.split(batch_size)])
             loss = F.mse_loss(torch.sigmoid(logits), y[val]).item()
         mae = float(np.mean(np.abs(logits.numpy() * WDL_SCALE - eval_cp[val_idx])))
         return loss, mae

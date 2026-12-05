@@ -16,7 +16,7 @@ TEST(MoveTest, DefaultAndNullMove) {
     EXPECT_FALSE(bool(m_default));
 
     EXPECT_EQ(m_default.to_uci(), "0000");
-    EXPECT_EQ(m_default.to_string(), "0000");
+    EXPECT_EQ(m_default.to_uci(), "0000");
 
     auto parsed_0000 = Move::from_uci("0000");
     ASSERT_TRUE(parsed_0000.has_value());

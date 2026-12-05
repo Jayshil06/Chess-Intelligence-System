@@ -22,7 +22,7 @@ class TranspositionTable {
 public:
     explicit TranspositionTable(size_t size_mb = 16) { resize(size_mb); }
 
-    void resize(size_t size_mb);
+    bool resize(size_t size_mb);  // False (table unchanged) if the memory is not available
     void clear() noexcept;
 
     [[nodiscard]] const TTEntry* probe(uint64_t key) const noexcept {

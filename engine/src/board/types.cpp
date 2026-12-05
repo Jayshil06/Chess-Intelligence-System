@@ -95,24 +95,4 @@ std::optional<PieceType> char_to_piece_type(char c) {
     }
 }
 
-std::string color_to_string(Color c) {
-    switch (c) {
-        case Color::White: return "white";
-        case Color::Black: return "black";
-        default:           return "none";
-    }
-}
-
-std::string piece_type_to_string(PieceType pt) {
-    switch (pt) {
-        case PieceType::Pawn:   return "pawn";
-        case PieceType::Knight: return "knight";
-        case PieceType::Bishop: return "bishop";
-        case PieceType::Rook:   return "rook";
-        case PieceType::Queen:  return "queen";
-        case PieceType::King:   return "king";
-        default:                return "none";
-    }
-}
-
 } // namespace chess

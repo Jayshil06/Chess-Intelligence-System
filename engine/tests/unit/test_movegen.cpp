@@ -279,12 +279,6 @@ TEST(MoveGenTest, CastlingBlackPathsAndRights) {
 }
 
 TEST(MoveGenTest, EnPassantStateAndDualAttackers) {
-    // Test calculate_en_passant_square
-    EXPECT_EQ(calculate_en_passant_square(Square::E2, Square::E4, PieceType::Pawn), Square::E3);
-    EXPECT_EQ(calculate_en_passant_square(Square::D7, Square::D5, PieceType::Pawn), Square::D6);
-    EXPECT_EQ(calculate_en_passant_square(Square::E2, Square::E3, PieceType::Pawn), Square::None);
-    EXPECT_EQ(calculate_en_passant_square(Square::G1, Square::F3, PieceType::Knight), Square::None);
-
     // Two white pawns flanking an en-passant target square
     Position pos;
     pos.put_piece(Piece::WhiteKing, Square::E1);

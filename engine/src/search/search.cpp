@@ -149,27 +149,36 @@ int Searcher::alpha_beta(Position& pos, int alpha, int beta, int depth, int ply)
     return reference_search<true>(pos, alpha, beta, depth, ply);
 }
 
-int Searcher::quiescence(Position& pos, int alpha, int beta) noexcept {
+int Searcher::quiescence(Position& pos, int alpha, int beta, int ply) noexcept {
     m_nodes++;
     if (should_stop()) return 0;
+    if (ply >= MAX_PLY - 1) return eval::evaluate(pos);
 
-    int stand_pat = eval::evaluate(pos);
-    if (stand_pat >= beta) return stand_pat;
-    // Delta pruning
-    if (stand_pat + eval::QUEEN_VALUE + DELTA_MARGIN < alpha) return stand_pat;
-    alpha = std::max(alpha, stand_pat);
+    // In check there is no standing pat: every evasion is searched, and having none is mate
+    const bool in_check = is_in_check(pos, pos.side_to_move());
+    int stand_pat = -INFINITY_SCORE;
+    if (!in_check) {
+        stand_pat = eval::evaluate(pos);
+        if (stand_pat >= beta) return stand_pat;
+        // Delta pruning
+        if (stand_pat + eval::QUEEN_VALUE + DELTA_MARGIN < alpha) return stand_pat;
+        alpha = std::max(alpha, stand_pat);
+    }
 
-    MoveList captures = generate_legal_moves(pos, MoveGenType::Captures);
-    score_moves(pos, captures, Move::null(), 0);
+    MoveList moves = generate_legal_moves(pos, in_check ? MoveGenType::All : MoveGenType::Captures);
+    if (in_check && moves.empty()) return -MATE_SCORE + ply;
+    score_moves(pos, moves, Move::null(), 0);
 
     int best = stand_pat;
-    for (size_t i = 0; i < captures.size(); ++i) {
-        Move m = pick_next(captures, i);
-        int gain = m.is_en_passant() ? eval::PAWN_VALUE : eval::piece_value(pos.type_at(m.to()));
-        if (!m.is_promotion() && stand_pat + gain + DELTA_MARGIN < alpha) continue;
+    for (size_t i = 0; i < moves.size(); ++i) {
+        Move m = pick_next(moves, i);
+        if (!in_check && !m.is_promotion()) {
+            int gain = m.is_en_passant() ? eval::PAWN_VALUE : eval::piece_value(pos.type_at(m.to()));
+            if (stand_pat + gain + DELTA_MARGIN < alpha) continue;
+        }
         UndoState undo;
         pos.make_move(m, undo);
-        int score = -quiescence(pos, -beta, -alpha);
+        int score = -quiescence(pos, -beta, -alpha, ply + 1);
         pos.unmake_move(undo);
 
         if (m_stop) return 0;
@@ -194,7 +203,7 @@ int Searcher::alpha_beta_with_q(Position& pos, int alpha, int beta, int depth, i
     const Color us = pos.side_to_move();
     const bool in_check = is_in_check(pos, us);
     if (in_check) ++depth;  // Check extension
-    if (depth <= 0) return quiescence(pos, alpha, beta);
+    if (depth <= 0) return quiescence(pos, alpha, beta, ply);
 
     const uint64_t key = pos.hash();
     Move tt_move = Move::null();

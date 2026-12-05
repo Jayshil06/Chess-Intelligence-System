@@ -43,6 +43,16 @@ TEST(SearchTest, QuiescenceSearchSolvesTacticalHorizon) {
     EXPECT_GT(q_score, 500);
 }
 
+TEST(SearchTest, QuiescenceInCheckSeesMate) {
+    // Black is already mated by the back-rank rook: quiescence must not "stand pat" on the static eval
+    auto parsed = fen::parse("3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1");
+    ASSERT_TRUE(parsed.has_value());
+    Position pos = *parsed;
+
+    Searcher searcher;
+    EXPECT_EQ(searcher.quiescence(pos, -INFINITY_SCORE, INFINITY_SCORE), -MATE_SCORE);
+}
+
 TEST(SearchTest, IterativeDeepeningFindsMate) {
     auto parsed = fen::parse("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4");
     ASSERT_TRUE(parsed.has_value());

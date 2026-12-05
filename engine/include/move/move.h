@@ -45,15 +45,7 @@ public:
     }
 
     static constexpr Move make_promotion(Square from, Square to, PieceType promo, bool is_capture = false) noexcept {
-        uint16_t flag_val = is_capture ? 12 : 8;
-        switch (promo) {
-            case PieceType::Knight: flag_val += 0; break;
-            case PieceType::Bishop: flag_val += 1; break;
-            case PieceType::Rook:   flag_val += 2; break;
-            case PieceType::Queen:  flag_val += 3; break;
-            default: break;
-        }
-        return Move(from, to, static_cast<MoveFlag>(flag_val));
+        return Move(from, to, is_capture ? MoveFlag::Capture : MoveFlag::Quiet, promo);
     }
 
     static constexpr Move null() noexcept {
@@ -156,7 +148,6 @@ public:
     }
 
     std::string to_uci() const;
-    std::string to_string() const;
     static std::optional<Move> from_uci(std::string_view uci);
 
 private:
@@ -194,6 +185,7 @@ public:
     constexpr size_t size() const noexcept { return size_; }
     constexpr bool empty() const noexcept { return size_ == 0; }
     constexpr void clear() noexcept { size_ = 0; }
+    constexpr void truncate(size_t size) noexcept { size_ = size; }
 
     constexpr Move* begin() noexcept { return moves_.data(); }
     constexpr Move* end() noexcept { return moves_.data() + size_; }

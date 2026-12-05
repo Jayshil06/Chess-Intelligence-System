@@ -171,11 +171,16 @@ def game_out(game: Game) -> GameOut:
 
 
 async def engine_reply(request: Request, game: Game) -> None:
+    """Play the engine's answer to the player's move. If the engine fails, the player's move is taken back,
+    so the game is the player's turn again instead of waiting forever for a reply that never comes."""
     try:
         if game.engine_to_move:
             move, game.evaluation = await engine(request).best_move(game.board, game.level)
             game.board.push(move)
-    finally:  # Save the player's move even if the engine fails, so memory and disk agree
+    except Exception:
+        game.board.pop()
+        raise
+    finally:  # Memory and disk always agree
         request.app.state.games.save(game)
 
 
@@ -210,9 +215,11 @@ async def create_game(request: Request, body: NewGame) -> GameOut:
     """Start a game. If the engine has the first move, it is already played in the response."""
     board = parse_board(body.fen) if body.fen is not None else chess.Board()
     color = chess.WHITE if body.player_color == "white" else chess.BLACK
-    game = request.app.state.games.create(color, body.level, board)
-    await engine_reply(request, game)
-    return game_out(game)
+    evaluation = None
+    if board.turn != color and board.outcome() is None:  # Before storing, so a failure leaves no stuck game
+        move, evaluation = await engine(request).best_move(board, body.level)
+        board.push(move)
+    return game_out(request.app.state.games.create(color, body.level, board, evaluation))
 
 
 @app.get("/api/games", tags=["games"])

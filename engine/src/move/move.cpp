@@ -12,10 +12,6 @@ std::string Move::to_uci() const {
     return str;
 }
 
-std::string Move::to_string() const {
-    return to_uci();
-}
-
 std::optional<Move> Move::from_uci(std::string_view uci) {
     if (uci == "0000" || uci == "none") return Move::null();
     if (uci.length() != 4 && uci.length() != 5) return std::nullopt;

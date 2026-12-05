@@ -87,6 +87,18 @@ TEST(UciTest, WaitingCommandEndsInfiniteSearch) {
     EXPECT_NE(out.str().find("bestmove "), std::string::npos);
 }
 
+TEST(UciTest, NewCommandStopsLongFiniteSearch) {
+    std::ostringstream out;
+    uci::Engine engine(out);
+
+    auto start = std::chrono::steady_clock::now();
+    engine.handle("go depth 64");          // Would run for minutes
+    engine.handle("position startpos");    // Must stop it, not wait for it to finish
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    EXPECT_LT(ms, 1000);
+    EXPECT_NE(out.str().find("bestmove "), std::string::npos);
+}
+
 TEST(UciTest, NegativeClockStillLimitsTime) {
     std::ostringstream out;
     uci::Engine engine(out);

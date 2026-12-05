@@ -155,30 +155,6 @@ consteval std::array<std::array<Bitboard, NUM_SQUARES>, 2> init_pawn_attacks() {
     return { init_white_pawn_attacks(), init_black_pawn_attacks() };
 }
 
-consteval std::array<Bitboard, NUM_SQUARES> init_bishop_rays() {
-    std::array<Bitboard, NUM_SQUARES> table{};
-    for (size_t i = 0; i < NUM_SQUARES; ++i) {
-        table[i] = ray_bishop_attacks(static_cast<Square>(i), bb::EMPTY);
-    }
-    return table;
-}
-
-consteval std::array<Bitboard, NUM_SQUARES> init_rook_rays() {
-    std::array<Bitboard, NUM_SQUARES> table{};
-    for (size_t i = 0; i < NUM_SQUARES; ++i) {
-        table[i] = ray_rook_attacks(static_cast<Square>(i), bb::EMPTY);
-    }
-    return table;
-}
-
-consteval std::array<Bitboard, NUM_SQUARES> init_queen_rays() {
-    std::array<Bitboard, NUM_SQUARES> table{};
-    for (size_t i = 0; i < NUM_SQUARES; ++i) {
-        table[i] = ray_bishop_attacks(static_cast<Square>(i), bb::EMPTY) | ray_rook_attacks(static_cast<Square>(i), bb::EMPTY);
-    }
-    return table;
-}
-
 // PEXT index with BMI2, fancy magic otherwise; tables are filled in attacks.cpp
 struct SliderEntry {
     Bitboard mask{0};
@@ -202,12 +178,7 @@ extern SliderEntry BISHOP_ENTRIES[NUM_SQUARES];
 
 inline constexpr auto KNIGHT_ATTACKS = detail::init_knight_attacks();
 inline constexpr auto KING_ATTACKS = detail::init_king_attacks();
-inline constexpr auto WHITE_PAWN_ATTACKS = detail::init_white_pawn_attacks();
-inline constexpr auto BLACK_PAWN_ATTACKS = detail::init_black_pawn_attacks();
 inline constexpr auto PAWN_ATTACKS = detail::init_pawn_attacks();
-inline constexpr auto BISHOP_RAYS = detail::init_bishop_rays();
-inline constexpr auto ROOK_RAYS = detail::init_rook_rays();
-inline constexpr auto QUEEN_RAYS = detail::init_queen_rays();
 
 constexpr Bitboard knight_attacks(Square sq) noexcept {
     if (!is_valid_square(sq)) return bb::EMPTY;
@@ -219,23 +190,9 @@ constexpr Bitboard king_attacks(Square sq) noexcept {
     return KING_ATTACKS[static_cast<size_t>(sq)];
 }
 
-constexpr Bitboard white_pawn_attacks(Square sq) noexcept {
-    if (!is_valid_square(sq)) return bb::EMPTY;
-    return WHITE_PAWN_ATTACKS[static_cast<size_t>(sq)];
-}
-
-constexpr Bitboard black_pawn_attacks(Square sq) noexcept {
-    if (!is_valid_square(sq)) return bb::EMPTY;
-    return BLACK_PAWN_ATTACKS[static_cast<size_t>(sq)];
-}
-
 constexpr Bitboard pawn_attacks(Color color, Square sq) noexcept {
     if (!is_valid_square(sq)) return bb::EMPTY;
     return PAWN_ATTACKS[static_cast<size_t>(color)][static_cast<size_t>(sq)];
-}
-
-constexpr Bitboard pawn_attacks(Square sq, Color color) noexcept {
-    return pawn_attacks(color, sq);
 }
 
 inline Bitboard rook_attacks(Square sq, Bitboard blockers = bb::EMPTY) noexcept {
@@ -252,129 +209,6 @@ inline Bitboard bishop_attacks(Square sq, Bitboard blockers = bb::EMPTY) noexcep
 
 inline Bitboard queen_attacks(Square sq, Bitboard blockers = bb::EMPTY) noexcept {
     return bishop_attacks(sq, blockers) | rook_attacks(sq, blockers);
-}
-
-inline Bitboard knight_attacks_from_bb(Bitboard knights) noexcept {
-    Bitboard attacks = bb::EMPTY;
-    while (knights) {
-        Square sq = bb::pop_lsb(knights);
-        attacks |= knight_attacks(sq);
-    }
-    return attacks;
-}
-
-inline Bitboard king_attacks_from_bb(Bitboard kings) noexcept {
-    Bitboard attacks = bb::EMPTY;
-    while (kings) {
-        Square sq = bb::pop_lsb(kings);
-        attacks |= king_attacks(sq);
-    }
-    return attacks;
-}
-
-constexpr Bitboard white_pawn_attacks_from_bb(Bitboard white_pawns) noexcept {
-    return bb::shift_north_west(white_pawns) | bb::shift_north_east(white_pawns);
-}
-
-constexpr Bitboard black_pawn_attacks_from_bb(Bitboard black_pawns) noexcept {
-    return bb::shift_south_west(black_pawns) | bb::shift_south_east(black_pawns);
-}
-
-constexpr Bitboard pawn_attacks_from_bb(Color color, Bitboard pawns) noexcept {
-    return color == Color::White ? white_pawn_attacks_from_bb(pawns)
-                                 : black_pawn_attacks_from_bb(pawns);
-}
-
-constexpr Bitboard white_pawn_north_west_attacks(Bitboard pawns) noexcept {
-    return bb::shift_north_west(pawns);
-}
-
-constexpr Bitboard white_pawn_north_east_attacks(Bitboard pawns) noexcept {
-    return bb::shift_north_east(pawns);
-}
-
-constexpr Bitboard black_pawn_south_west_attacks(Bitboard pawns) noexcept {
-    return bb::shift_south_west(pawns);
-}
-
-constexpr Bitboard black_pawn_south_east_attacks(Bitboard pawns) noexcept {
-    return bb::shift_south_east(pawns);
-}
-
-inline Bitboard rook_attacks_from_bb(Bitboard rooks, Bitboard blockers = bb::EMPTY) noexcept {
-    Bitboard attacks = bb::EMPTY;
-    while (rooks) {
-        Square sq = bb::pop_lsb(rooks);
-        attacks |= rook_attacks(sq, blockers);
-    }
-    return attacks;
-}
-
-inline Bitboard bishop_attacks_from_bb(Bitboard bishops, Bitboard blockers = bb::EMPTY) noexcept {
-    Bitboard attacks = bb::EMPTY;
-    while (bishops) {
-        Square sq = bb::pop_lsb(bishops);
-        attacks |= bishop_attacks(sq, blockers);
-    }
-    return attacks;
-}
-
-inline Bitboard queen_attacks_from_bb(Bitboard queens, Bitboard blockers = bb::EMPTY) noexcept {
-    Bitboard attacks = bb::EMPTY;
-    while (queens) {
-        Square sq = bb::pop_lsb(queens);
-        attacks |= queen_attacks(sq, blockers);
-    }
-    return attacks;
-}
-
-inline Bitboard sliding_attacks(PieceType type, Square sq, Bitboard blockers = bb::EMPTY) noexcept {
-    switch (type) {
-        case PieceType::Bishop: return bishop_attacks(sq, blockers);
-        case PieceType::Rook:   return rook_attacks(sq, blockers);
-        case PieceType::Queen:  return queen_attacks(sq, blockers);
-        default:                return bb::EMPTY;
-    }
-}
-
-inline Bitboard attacks_by_type(PieceType type, Square sq, Bitboard blockers = bb::EMPTY, Color pawn_color = Color::White) noexcept {
-    switch (type) {
-        case PieceType::Pawn:   return pawn_attacks(pawn_color, sq);
-        case PieceType::Knight: return knight_attacks(sq);
-        case PieceType::Bishop: return bishop_attacks(sq, blockers);
-        case PieceType::Rook:   return rook_attacks(sq, blockers);
-        case PieceType::Queen:  return queen_attacks(sq, blockers);
-        case PieceType::King:   return king_attacks(sq);
-        default:                return bb::EMPTY;
-    }
-}
-
-constexpr Bitboard white_pawn_single_pushes(Bitboard white_pawns, Bitboard empty_squares) noexcept {
-    return bb::shift_north(white_pawns) & empty_squares;
-}
-
-constexpr Bitboard black_pawn_single_pushes(Bitboard black_pawns, Bitboard empty_squares) noexcept {
-    return bb::shift_south(black_pawns) & empty_squares;
-}
-
-constexpr Bitboard pawn_single_pushes(Color color, Bitboard pawns, Bitboard empty_squares) noexcept {
-    return color == Color::White ? white_pawn_single_pushes(pawns, empty_squares)
-                                 : black_pawn_single_pushes(pawns, empty_squares);
-}
-
-constexpr Bitboard white_pawn_double_pushes(Bitboard white_pawns, Bitboard empty_squares) noexcept {
-    Bitboard single_pushes = bb::shift_north(white_pawns & bb::RANK_2) & empty_squares;
-    return bb::shift_north(single_pushes) & empty_squares;
-}
-
-constexpr Bitboard black_pawn_double_pushes(Bitboard black_pawns, Bitboard empty_squares) noexcept {
-    Bitboard single_pushes = bb::shift_south(black_pawns & bb::RANK_7) & empty_squares;
-    return bb::shift_south(single_pushes) & empty_squares;
-}
-
-constexpr Bitboard pawn_double_pushes(Color color, Bitboard pawns, Bitboard empty_squares) noexcept {
-    return color == Color::White ? white_pawn_double_pushes(pawns, empty_squares)
-                                 : black_pawn_double_pushes(pawns, empty_squares);
 }
 
 constexpr Bitboard pawn_ep_attackers(Color side_to_move, Square ep_sq, Bitboard friendly_pawns) noexcept {

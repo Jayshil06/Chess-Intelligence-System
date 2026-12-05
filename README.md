@@ -3,7 +3,7 @@
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg?style=flat-square&logo=c%2B%2B)](https://en.cppreference.com/w/cpp/23)
 [![CMake](https://img.shields.io/badge/CMake-3.25%2B-064F8C.svg?style=flat-square&logo=cmake)](https://cmake.org/)
 [![CI](https://github.com/Jayshil06/Chess-Intelligence-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Jayshil06/Chess-Intelligence-System/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-191%20Passing-brightgreen.svg?style=flat-square)](./.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-195%20Passing-brightgreen.svg?style=flat-square)](./.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](./LICENSE)
 
 A chess intelligence platform built around a **perft-verified C++23 bitboard engine** that speaks UCI.
@@ -159,7 +159,7 @@ cmake -B build_native -G Ninja -DCHESS_NATIVE=ON
 GoogleTest is downloaded over verified TLS and pinned by SHA-256. Behind a TLS-intercepting proxy,
 point CMake at your CA bundle with `-DCMAKE_CA_FILE=/path/to/ca.pem`; do not disable verification.
 
-#### 2. Run the Test Suite (128 Tests)
+#### 2. Run the Test Suite (127 Tests)
 ```bash
 ctest --test-dir build_release --output-on-failure
 ```

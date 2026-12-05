@@ -163,7 +163,8 @@ function GameView({ gameId }: { gameId: number }) {
     setViewPly(null);
     try {
       const next = await action();
-      if (current.status === 'active' && next.status !== 'active') setResultOpen(true);
+      // Open on the move that ends the game; close on anything else (e.g. undo after mate)
+      setResultOpen(current.status === 'active' && next.status !== 'active');
       setGame(next);
     } catch (e) {
       setError(errorText(e));

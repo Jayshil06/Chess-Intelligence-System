@@ -89,12 +89,13 @@ class GameStore:
             evaluation = None if cp is None and mate is None else Score(cp, mate)
             self._games[game_id] = Game(game_id, bool(color), level, board, created, bool(resigned), evaluation)
 
-    def create(self, player_color: chess.Color, level: int, board: chess.Board) -> Game:
+    def create(self, player_color: chess.Color, level: int, board: chess.Board,
+               evaluation: Score | None = None) -> Game:
         # Random ids, so nobody can guess (and resign) other players' games; 53 bits stay exact in JavaScript
         game_id = secrets.randbits(53)
         while game_id in self._games or game_id == 0:
             game_id = secrets.randbits(53)
-        game = Game(game_id, player_color, level, board)
+        game = Game(game_id, player_color, level, board, evaluation=evaluation)
         self._games[game.id] = game
         self.save(game)
         return game

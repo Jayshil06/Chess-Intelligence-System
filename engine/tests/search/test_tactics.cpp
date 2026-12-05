@@ -32,6 +32,18 @@ TEST(TacticsTest, FindsMateInTwo) {
     EXPECT_EQ(r.score, MATE_SCORE - 3);
 }
 
+TEST(TacticsTest, MateDistanceSurvivesTranspositionTable) {
+    // The second search reads mate scores stored at other plies; they must be re-based to the root
+    Position pos = from_fen("r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 1");
+    Searcher searcher;
+    SearchLimits limits;
+    limits.max_depth = 5;
+    EXPECT_EQ(searcher.search(pos, limits).score, MATE_SCORE - 3);
+    SearchResult again = searcher.search(pos, limits);
+    EXPECT_EQ(again.score, MATE_SCORE - 3);
+    EXPECT_EQ(again.best_move.to_uci(), "d5f6");
+}
+
 TEST(TacticsTest, PlaysOnInClaimableFiftyMoveDraw) {
     // Halfmove clock 100: a draw could be claimed, but the game goes on and Rd8 mates
     Position pos = from_fen("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 100 80");

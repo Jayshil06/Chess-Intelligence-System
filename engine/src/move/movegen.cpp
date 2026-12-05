@@ -40,7 +40,7 @@ void generate_pawn_moves(const Position& pos, MoveList& list, MoveGenType type) 
                 }
             }
 
-            Bitboard attacks = attacks::white_pawn_attacks(from);
+            Bitboard attacks = attacks::pawn_attacks(Color::White, from);
             Bitboard caps = attacks & enemy_occ;
             while (caps) {
                 Square to = bb::pop_lsb(caps);
@@ -94,7 +94,7 @@ void generate_pawn_moves(const Position& pos, MoveList& list, MoveGenType type) 
                 }
             }
 
-            Bitboard attacks = attacks::black_pawn_attacks(from);
+            Bitboard attacks = attacks::pawn_attacks(Color::Black, from);
             Bitboard caps = attacks & enemy_occ;
             while (caps) {
                 Square to = bb::pop_lsb(caps);
@@ -419,14 +419,32 @@ bool is_legal_move(const Position& pos, Move m) noexcept {
 }
 
 void generate_legal_moves(const Position& pos, MoveList& list, MoveGenType type) {
-    MoveList pseudo_moves;
-    generate_pseudo_legal_moves(pos, pseudo_moves, type);
+    const size_t start = list.size();
+    generate_pseudo_legal_moves(pos, list, type);
 
-    for (const auto& m : pseudo_moves) {
-        if (is_legal_move(pos, m)) {
-            list.push_back(m);
-        }
+    // Out of check, only king moves, en passant, and pieces that may be pinned can be illegal. A piece can be
+    // pinned only on a king line (rook or bishop direction) that holds an enemy slider moving that way.
+    const Color us = pos.side_to_move();
+    const Color them = ~us;
+    const Bitboard king = pos.piece_bb(us, PieceType::King);
+    const bool full_check = !king || is_in_check(pos, us);
+    Bitboard risky = king;
+    if (king) {
+        const Square ksq = bb::lsb(king);
+        const Bitboard queens = pos.piece_bb(them, PieceType::Queen);
+        const Bitboard rook_lines = attacks::rook_attacks(ksq, bb::EMPTY);
+        const Bitboard bishop_lines = attacks::bishop_attacks(ksq, bb::EMPTY);
+        if (rook_lines & (pos.piece_bb(them, PieceType::Rook) | queens)) risky |= rook_lines;
+        if (bishop_lines & (pos.piece_bb(them, PieceType::Bishop) | queens)) risky |= bishop_lines;
     }
+
+    size_t kept = start;  // Filter in place instead of copying into a second list
+    for (size_t i = start; i < list.size(); ++i) {
+        const Move m = list[i];
+        const bool safe = !full_check && !m.is_en_passant() && !(risky & bb::square_mask(m.from()));
+        if (safe || is_legal_move(pos, m)) list[kept++] = m;
+    }
+    list.truncate(kept);
 }
 
 bool is_checkmate(const Position& pos) noexcept {

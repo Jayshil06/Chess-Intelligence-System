@@ -33,18 +33,6 @@ constexpr Square castling_rook_to(Square king_to) noexcept {
     }
 }
 
-constexpr Square calculate_en_passant_square(Square from, Square to, PieceType pt) noexcept {
-    if (pt != PieceType::Pawn) return Square::None;
-    int diff = static_cast<int>(to) - static_cast<int>(from);
-    if (diff == 16) {
-        return static_cast<Square>(static_cast<uint8_t>(from) + 8);
-    }
-    if (diff == -16) {
-        return static_cast<Square>(static_cast<uint8_t>(from) - 8);
-    }
-    return Square::None;
-}
-
 bool is_castling_path_clear(const Position& pos, MoveFlag flag) noexcept;
 
 Bitboard attacks_to_square(const Position& pos, Square sq, Color attacker_color) noexcept;

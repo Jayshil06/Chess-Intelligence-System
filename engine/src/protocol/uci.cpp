@@ -98,19 +98,19 @@ bool Engine::handle(const std::string& line) {
     } else if (cmd == "isready") {
         send("readyok");
     } else if (cmd == "ucinewgame") {
-        wait();
+        stop_search();
         m_searcher.clear();
         m_pos = Position(true);
     } else if (cmd == "position") {
-        wait();
+        stop_search();
         cmd_position(is);
     } else if (cmd == "go") {
-        wait();
+        stop_search();
         cmd_go(is);
     } else if (cmd == "stop") {
         stop_search();
     } else if (cmd == "setoption") {
-        wait();
+        stop_search();
         cmd_setoption(is);
     } else if (cmd == "eval") {
         send("Evaluation: " + std::to_string(eval::evaluate(m_pos)) + " (side to move, " +
@@ -118,7 +118,7 @@ bool Engine::handle(const std::string& line) {
     } else if (cmd == "d") {
         send("Fen: " + fen::to_string(m_pos));
     } else if (cmd == "perft") {
-        wait();
+        stop_search();
         int depth;
         if (!(is >> depth)) depth = 1;
         Position pos = m_pos;
@@ -129,7 +129,7 @@ bool Engine::handle(const std::string& line) {
         out += "\nNodes searched: " + std::to_string(r.nodes) + "\nTime (ms): " + std::to_string(elapsed_ms(start));
         send(out);
     } else if (cmd == "bench") {
-        wait();
+        stop_search();
         int depth;
         if (!(is >> depth)) depth = BENCH_DEPTH;
         std::ostringstream out;
@@ -227,7 +227,9 @@ void Engine::cmd_setoption(std::istream& is) {
     if (value == "<empty>") value.clear();
 
     if (name == "Hash") {
-        m_searcher.tt().resize(static_cast<size_t>(std::clamp(std::atoi(value.c_str()), 1, 4096)));
+        if (!m_searcher.tt().resize(static_cast<size_t>(std::clamp(std::atoi(value.c_str()), 1, 4096)))) {
+            send("info string not enough memory for Hash " + value + " MB; keeping the current table");
+        }
     } else if (name == "EvalFile") {
         if (nnue::load(value)) {
             m_pos.refresh();

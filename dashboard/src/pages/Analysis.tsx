@@ -46,7 +46,8 @@ export function Analysis() {
     setError(null);
     try {
       const analysis = await api.analyze(fen, thinkMs);
-      if (request === latest.current) setResult(analysis);
+      // Tag with the FEN as sent: the server normalizes it (e.g. drops an unusable en passant square)
+      if (request === latest.current) setResult({ ...analysis, fen });
     } catch (e) {
       if (request === latest.current) setError(errorText(e));
     } finally {

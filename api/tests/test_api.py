@@ -4,6 +4,7 @@ import signal
 import threading
 import time
 import unittest
+from unittest.mock import AsyncMock, patch
 
 import chess
 import chess.engine
@@ -74,6 +75,21 @@ class ApiTest(unittest.TestCase):
         game = self.client.post(f"/api/games/{game['id']}/moves", json={"move": "d1d8"}).json()
         self.assertEqual((game["status"], game["result"], game["legal_moves"]), ("checkmate", "1-0", []))
         self.assertEqual(self.client.post(f"/api/games/{game['id']}/moves", json={"move": "g1f1"}).status_code, 409)
+        game = self.client.post(f"/api/games/{game['id']}/undo").json()  # Undo works after the player mates
+        self.assertEqual((game["status"], game["moves"], game["turn"]), ("active", [], "white"))
+
+    def test_engine_failure_returns_the_turn_to_the_player(self):
+        game = self.new_game()
+        broken = AsyncMock(side_effect=chess.engine.EngineError("engine failed"))
+        with patch.object(app.state.engine, "best_move", broken):
+            with self.assertRaises(chess.engine.EngineError):
+                self.client.post(f"/api/games/{game['id']}/moves", json={"move": "e2e4"})
+            with self.assertRaises(chess.engine.EngineError):  # Engine moves first: no game is stored
+                self.client.post("/api/games", json={"level": 1, "player_color": "black"})
+        game = self.client.get(f"/api/games/{game['id']}").json()
+        self.assertEqual((game["moves"], game["turn"]), ([], "white"))  # Not stuck waiting for the engine
+        game = self.client.post(f"/api/games/{game['id']}/moves", json={"move": "e2e4"}).json()
+        self.assertEqual((len(game["moves"]), game["turn"]), (2, "white"))
 
     def test_undo_takes_back_move_and_reply(self):
         game = self.new_game()

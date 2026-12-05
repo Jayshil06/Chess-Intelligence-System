@@ -178,7 +178,5 @@ std::optional<Piece> char_to_piece(char c);
 char piece_type_to_char(PieceType type);
 std::optional<PieceType> char_to_piece_type(char c);
 
-std::string color_to_string(Color c);
-std::string piece_type_to_string(PieceType pt);
 
 } // namespace chess

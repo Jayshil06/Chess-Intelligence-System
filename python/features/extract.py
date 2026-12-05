@@ -8,6 +8,8 @@ import chess
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from chess_data.output import parquet_writer
+
 PIECE_VALUES = {chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330, chess.ROOK: 500, chess.QUEEN: 900}
 PHASE_WEIGHTS = {chess.KNIGHT: 1, chess.BISHOP: 1, chess.ROOK: 2, chess.QUEEN: 4}
 CENTER = chess.BB_D4 | chess.BB_E4 | chess.BB_D5 | chess.BB_E5
@@ -113,7 +115,7 @@ def featurize(positions: str | Path, out: str | Path, batch_rows: int = 50_000) 
     names = [n for n in FEATURE_NAMES if n not in source.schema_arrow.names]
     schema = pa.unify_schemas([source.schema_arrow, pa.schema([(n, pa.int16()) for n in names])])
     rows = 0
-    with pq.ParquetWriter(out, schema) as writer:
+    with parquet_writer(out, schema) as writer:
         for batch in source.iter_batches(batch_size=batch_rows):
             feats = [board_features(chess.Board(fen)) for fen in batch.column("fen").to_pylist()]
             table = pa.Table.from_batches([batch])

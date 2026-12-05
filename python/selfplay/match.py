@@ -121,11 +121,11 @@ def run_match(engine1: str, engine2: str, games: int, *, openings: list[str] | N
         limit = chess.engine.Limit(time=0.1)
     fens = [opening_fen(line) for line in (openings or DEFAULT_OPENINGS)]
     result = MatchResult()
-    first = chess.engine.SimpleEngine.popen_uci(engine_command(engine1))
-    second = chess.engine.SimpleEngine.popen_uci(engine_command(engine2))
-    first.configure(options1 or {})
-    second.configure(options2 or {})
-    try:
+    # `with` closes both engines on any error, including a bad option passed to configure
+    with (chess.engine.SimpleEngine.popen_uci(engine_command(engine1)) as first,
+          chess.engine.SimpleEngine.popen_uci(engine_command(engine2)) as second):
+        first.configure(options1 or {})
+        second.configure(options2 or {})
         for i in range(games):
             first_is_white = i % 2 == 0
             white, black = (first, second) if first_is_white else (second, first)
@@ -148,9 +148,6 @@ def run_match(engine1: str, engine2: str, games: int, *, openings: list[str] | N
                 on_game(result)
             if sprt and sprt_decision(result.wins, result.draws, result.losses, *sprt):
                 break
-    finally:
-        first.quit()
-        second.quit()
     return result
 
 

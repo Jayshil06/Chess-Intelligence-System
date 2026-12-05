@@ -7,8 +7,8 @@ from itertools import islice
 from pathlib import Path
 
 import pyarrow as pa
-import pyarrow.parquet as pq
 
+from .output import parquet_writer
 from .pgn import IngestStats, iter_games, iter_positions, open_pgn
 
 SCHEMA = pa.schema([
@@ -39,7 +39,7 @@ def ingest(
     """Stream games into a Parquet file, one row group per batch, at constant memory."""
     stats = IngestStats()
     rows: list[dict] = []
-    with open_pgn(pgn_path) as stream, pq.ParquetWriter(out_path, SCHEMA) as writer:
+    with open_pgn(pgn_path) as stream, parquet_writer(out_path, SCHEMA) as writer:
         for game_id, game in enumerate(islice(iter_games(stream, stats, min_elo), max_games)):
             rows.extend(iter_positions(game, game_id, skip_plies, every))
             if len(rows) >= batch_rows:

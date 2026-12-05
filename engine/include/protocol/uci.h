@@ -34,7 +34,7 @@ public:
 
     void loop(std::istream& in);
     bool handle(const std::string& line);  // Returns false on "quit"
-    void wait();                           // Also stops "go infinite"
+    void wait();                           // For tests: waits for the search; also stops "go infinite"
 
     [[nodiscard]] const Position& position() const noexcept { return m_pos; }
 

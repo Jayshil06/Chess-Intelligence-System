@@ -4,9 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from chess_data.ingest import ingest
+from chess_data.output import parquet_writer
 from chess_data.pgn import IngestStats, iter_games, iter_positions
 
 PGN = """
@@ -92,6 +94,20 @@ class TestPgnIngestion(unittest.TestCase):
             src.write_text(PGN, encoding="utf-8")
             stats = ingest(src, out, max_games=1)
             self.assertEqual((stats.games_kept, stats.positions), (1, 7))
+
+
+class TestParquetWriter(unittest.TestCase):
+    def test_failed_write_leaves_no_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out.parquet"
+            schema = pa.schema([("x", pa.int16())])
+            with self.assertRaises(RuntimeError), parquet_writer(out, schema) as writer:
+                writer.write_table(pa.table({"x": pa.array([1], pa.int16())}))
+                raise RuntimeError("crash mid-write")
+            self.assertEqual(list(Path(tmp).iterdir()), [])  # Neither out.parquet nor out.parquet.tmp
+            with parquet_writer(out, schema) as writer:
+                writer.write_table(pa.table({"x": pa.array([1], pa.int16())}))
+            self.assertEqual(pq.read_table(out).num_rows, 1)
 
 
 if __name__ == "__main__":

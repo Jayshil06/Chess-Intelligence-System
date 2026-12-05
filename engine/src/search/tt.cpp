@@ -1,14 +1,21 @@
 #include "search/tt.h"
 #include <algorithm>
 #include <bit>
+#include <new>
 
 namespace chess {
 namespace search {
 
-void TranspositionTable::resize(size_t size_mb) {
+bool TranspositionTable::resize(size_t size_mb) {
     size_t entries = std::max<size_t>(size_mb, 1) * 1024 * 1024 / sizeof(TTEntry);
-    m_table.assign(std::bit_floor(entries), TTEntry{});
+    try {
+        std::vector<TTEntry> table(std::bit_floor(entries));  // Allocated before the old table is released
+        m_table.swap(table);
+    } catch (const std::bad_alloc&) {
+        return false;  // Keep the current table rather than letting std::terminate kill the engine
+    }
     m_mask = m_table.size() - 1;
+    return true;
 }
 
 void TranspositionTable::clear() noexcept {

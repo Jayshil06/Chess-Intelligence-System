@@ -45,7 +45,7 @@ public:
 
     int negamax(Position& pos, int depth, int ply = 0) noexcept;
     int alpha_beta(Position& pos, int alpha, int beta, int depth, int ply = 0) noexcept;
-    int quiescence(Position& pos, int alpha, int beta) noexcept;
+    int quiescence(Position& pos, int alpha, int beta, int ply = 0) noexcept;
     int alpha_beta_with_q(Position& pos, int alpha, int beta, int depth, int ply = 0) noexcept;
 
     SearchResult search(Position& pos, const SearchLimits& limits = {}) noexcept;

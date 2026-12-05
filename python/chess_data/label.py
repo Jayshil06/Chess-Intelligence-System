@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import chess
@@ -15,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from analytics.blunders import position_eval
+from chess_data.output import parquet_writer
 from selfplay.match import engine_command
 
 EVAL_CLIP = 3000  # Mates and overwhelming advantages are capped so they do not dominate training
@@ -30,10 +32,12 @@ def label(positions: str | Path, out: str | Path, engine_cmd: str, *, depth: int
     source = pq.ParquetFile(positions)
     schema = source.schema_arrow.append(pa.field("eval_cp", pa.int16()))
     limit = chess.engine.Limit(depth=depth)
-    engines = [chess.engine.SimpleEngine.popen_uci(engine_command(engine_cmd)) for _ in range(workers)]
     rows = 0
-    try:
-        with ThreadPoolExecutor(workers) as pool, pq.ParquetWriter(out, schema) as writer:
+    # ExitStack closes every engine started so far, even if a later one fails to start or one hangs
+    with ExitStack() as stack:
+        engines = [stack.enter_context(chess.engine.SimpleEngine.popen_uci(engine_command(engine_cmd)))
+                   for _ in range(workers)]
+        with ThreadPoolExecutor(workers) as pool, parquet_writer(out, schema) as writer:
             for batch in source.iter_batches(batch_size=batch_rows):
                 fens = batch.column("fen").to_pylist()
                 chunks = [fens[i::workers] for i in range(workers)]
@@ -43,9 +47,6 @@ def label(positions: str | Path, out: str | Path, engine_cmd: str, *, depth: int
                 table = pa.Table.from_batches([batch]).append_column("eval_cp", pa.array(evals, pa.int16()))
                 writer.write_table(table)
                 rows += len(fens)
-    finally:
-        for engine in engines:
-            engine.quit()
     return rows
 
 

@@ -90,25 +90,14 @@ TEST(AttacksTest, KingAttacksExhaustiveAll64Squares) {
     EXPECT_EQ(bb::popcount(king_attacks(Square::E4)), 8);
 }
 
-TEST(AttacksTest, AggregatedAttacksFromBitboards) {
-    Bitboard knights = bb::square_mask(Square::B1) | bb::square_mask(Square::G1);
-    Bitboard expected = knight_attacks(Square::B1) | knight_attacks(Square::G1);
-    EXPECT_EQ(knight_attacks_from_bb(knights), expected);
-    EXPECT_EQ(knight_attacks_from_bb(bb::EMPTY), bb::EMPTY);
-
-    Bitboard kings = bb::square_mask(Square::E1);
-    EXPECT_EQ(king_attacks_from_bb(kings), king_attacks(Square::E1));
-    EXPECT_EQ(king_attacks_from_bb(bb::EMPTY), bb::EMPTY);
-}
-
 TEST(AttacksTest, WhitePawnAttacksExhaustiveAll64Squares) {
-    EXPECT_EQ(white_pawn_attacks(Square::None), bb::EMPTY);
+    EXPECT_EQ(pawn_attacks(Color::White, Square::None), bb::EMPTY);
 
     for (int i = 0; i < 64; ++i) {
         Square from = static_cast<Square>(i);
         File f = square_file(from);
         Rank r = square_rank(from);
-        Bitboard attacks = white_pawn_attacks(from);
+        Bitboard attacks = pawn_attacks(Color::White, from);
         int count = bb::popcount(attacks);
 
         // Pawns on rank 8 cannot attack (promotion rank / off board)
@@ -142,21 +131,21 @@ TEST(AttacksTest, WhitePawnAttacksExhaustiveAll64Squares) {
         }
     }
 
-    EXPECT_EQ(white_pawn_attacks(Square::A2), bb::square_mask(Square::B3));
-    EXPECT_EQ(white_pawn_attacks(Square::H2), bb::square_mask(Square::G3));
-    EXPECT_EQ(white_pawn_attacks(Square::E4), bb::square_mask(Square::D5) | bb::square_mask(Square::F5));
-    EXPECT_EQ(white_pawn_attacks(Square::E7), bb::square_mask(Square::D8) | bb::square_mask(Square::F8));
-    EXPECT_EQ(white_pawn_attacks(Square::E8), bb::EMPTY);
+    EXPECT_EQ(pawn_attacks(Color::White, Square::A2), bb::square_mask(Square::B3));
+    EXPECT_EQ(pawn_attacks(Color::White, Square::H2), bb::square_mask(Square::G3));
+    EXPECT_EQ(pawn_attacks(Color::White, Square::E4), bb::square_mask(Square::D5) | bb::square_mask(Square::F5));
+    EXPECT_EQ(pawn_attacks(Color::White, Square::E7), bb::square_mask(Square::D8) | bb::square_mask(Square::F8));
+    EXPECT_EQ(pawn_attacks(Color::White, Square::E8), bb::EMPTY);
 }
 
 TEST(AttacksTest, BlackPawnAttacksExhaustiveAll64Squares) {
-    EXPECT_EQ(black_pawn_attacks(Square::None), bb::EMPTY);
+    EXPECT_EQ(pawn_attacks(Color::Black, Square::None), bb::EMPTY);
 
     for (int i = 0; i < 64; ++i) {
         Square from = static_cast<Square>(i);
         File f = square_file(from);
         Rank r = square_rank(from);
-        Bitboard attacks = black_pawn_attacks(from);
+        Bitboard attacks = pawn_attacks(Color::Black, from);
         int count = bb::popcount(attacks);
 
         // Pawns on rank 1 cannot attack (promotion rank / off board)
@@ -190,104 +179,11 @@ TEST(AttacksTest, BlackPawnAttacksExhaustiveAll64Squares) {
         }
     }
 
-    EXPECT_EQ(black_pawn_attacks(Square::A7), bb::square_mask(Square::B6));
-    EXPECT_EQ(black_pawn_attacks(Square::H7), bb::square_mask(Square::G6));
-    EXPECT_EQ(black_pawn_attacks(Square::E5), bb::square_mask(Square::D4) | bb::square_mask(Square::F4));
-    EXPECT_EQ(black_pawn_attacks(Square::E2), bb::square_mask(Square::D1) | bb::square_mask(Square::F1));
-    EXPECT_EQ(black_pawn_attacks(Square::E1), bb::EMPTY);
-}
-
-TEST(AttacksTest, PawnAttackColorAccessorsAndTables) {
-    for (int i = 0; i < 64; ++i) {
-        Square sq = static_cast<Square>(i);
-        EXPECT_EQ(pawn_attacks(Color::White, sq), white_pawn_attacks(sq));
-        EXPECT_EQ(pawn_attacks(Color::Black, sq), black_pawn_attacks(sq));
-        EXPECT_EQ(pawn_attacks(sq, Color::White), white_pawn_attacks(sq));
-        EXPECT_EQ(pawn_attacks(sq, Color::Black), black_pawn_attacks(sq));
-        EXPECT_EQ(PAWN_ATTACKS[0][i], WHITE_PAWN_ATTACKS[i]);
-        EXPECT_EQ(PAWN_ATTACKS[1][i], BLACK_PAWN_ATTACKS[i]);
-    }
-}
-
-TEST(AttacksTest, BitboardWidePawnAttacks) {
-    // Full rank of white pawns on Rank 2 -> attacks on Rank 3 across files A-H
-    Bitboard white_pawns = bb::RANK_2;
-    Bitboard white_attacks = white_pawn_attacks_from_bb(white_pawns);
-    EXPECT_EQ(white_attacks, bb::RANK_3);
-
-    // Full rank of black pawns on Rank 7 -> attacks on Rank 6 across files A-H
-    Bitboard black_pawns = bb::RANK_7;
-    Bitboard black_attacks = black_pawn_attacks_from_bb(black_pawns);
-    EXPECT_EQ(black_attacks, bb::RANK_6);
-
-    // Consistency between bitboard-wide shift and individual square iteration
-    Bitboard random_pawns = bb::square_mask(Square::A2) | bb::square_mask(Square::C3) |
-                            bb::square_mask(Square::F4) | bb::square_mask(Square::H6);
-
-    Bitboard expected_white = white_pawn_attacks(Square::A2) | white_pawn_attacks(Square::C3) |
-                             white_pawn_attacks(Square::F4) | white_pawn_attacks(Square::H6);
-    EXPECT_EQ(white_pawn_attacks_from_bb(random_pawns), expected_white);
-    EXPECT_EQ(pawn_attacks_from_bb(Color::White, random_pawns), expected_white);
-
-    Bitboard expected_black = black_pawn_attacks(Square::A2) | black_pawn_attacks(Square::C3) |
-                             black_pawn_attacks(Square::F4) | black_pawn_attacks(Square::H6);
-    EXPECT_EQ(black_pawn_attacks_from_bb(random_pawns), expected_black);
-    EXPECT_EQ(pawn_attacks_from_bb(Color::Black, random_pawns), expected_black);
-
-    // Directional attacks
-    EXPECT_EQ(white_pawn_north_west_attacks(bb::square_mask(Square::E4)), bb::square_mask(Square::D5));
-    EXPECT_EQ(white_pawn_north_east_attacks(bb::square_mask(Square::E4)), bb::square_mask(Square::F5));
-    EXPECT_EQ(black_pawn_south_west_attacks(bb::square_mask(Square::E5)), bb::square_mask(Square::D4));
-    EXPECT_EQ(black_pawn_south_east_attacks(bb::square_mask(Square::E5)), bb::square_mask(Square::F4));
-
-    // Boundary directional shifts (A file cannot shift west, H file cannot shift east)
-    EXPECT_EQ(white_pawn_north_west_attacks(bb::square_mask(Square::A2)), bb::EMPTY);
-    EXPECT_EQ(white_pawn_north_east_attacks(bb::square_mask(Square::H2)), bb::EMPTY);
-    EXPECT_EQ(black_pawn_south_west_attacks(bb::square_mask(Square::A7)), bb::EMPTY);
-    EXPECT_EQ(black_pawn_south_east_attacks(bb::square_mask(Square::H7)), bb::EMPTY);
-}
-
-TEST(AttacksTest, PawnSingleAndDoublePushes) {
-    // Unblocked starting positions
-    Bitboard white_pawns = bb::RANK_2;
-    Bitboard empty_board = bb::ALL_SQUARES;
-
-    Bitboard white_single = white_pawn_single_pushes(white_pawns, empty_board);
-    Bitboard white_double = white_pawn_double_pushes(white_pawns, empty_board);
-    EXPECT_EQ(white_single, bb::RANK_3);
-    EXPECT_EQ(white_double, bb::RANK_4);
-
-    Bitboard black_pawns = bb::RANK_7;
-    Bitboard black_single = black_pawn_single_pushes(black_pawns, empty_board);
-    Bitboard black_double = black_pawn_double_pushes(black_pawns, empty_board);
-    EXPECT_EQ(black_single, bb::RANK_6);
-    EXPECT_EQ(black_double, bb::RANK_5);
-
-    // Generic color overloads
-    EXPECT_EQ(pawn_single_pushes(Color::White, white_pawns, empty_board), bb::RANK_3);
-    EXPECT_EQ(pawn_double_pushes(Color::White, white_pawns, empty_board), bb::RANK_4);
-    EXPECT_EQ(pawn_single_pushes(Color::Black, black_pawns, empty_board), bb::RANK_6);
-    EXPECT_EQ(pawn_double_pushes(Color::Black, black_pawns, empty_board), bb::RANK_5);
-
-    // Blocked pawns: piece on E3 blocks E2 single push AND double push
-    Bitboard occupied_e3 = bb::ALL_SQUARES ^ bb::square_mask(Square::E3);
-    Bitboard single_blocked_e3 = white_pawn_single_pushes(white_pawns, occupied_e3);
-    Bitboard double_blocked_e3 = white_pawn_double_pushes(white_pawns, occupied_e3);
-    EXPECT_FALSE(bb::test_bit(single_blocked_e3, Square::E3));
-    EXPECT_FALSE(bb::test_bit(double_blocked_e3, Square::E4));
-
-    // Blocked only on double push square: piece on E4 blocks double push, but E3 single push remains legal
-    Bitboard occupied_e4 = bb::ALL_SQUARES ^ bb::square_mask(Square::E4);
-    Bitboard single_e4 = white_pawn_single_pushes(white_pawns, occupied_e4);
-    Bitboard double_e4 = white_pawn_double_pushes(white_pawns, occupied_e4);
-    EXPECT_TRUE(bb::test_bit(single_e4, Square::E3));
-    EXPECT_FALSE(bb::test_bit(double_e4, Square::E4));
-
-    // Pawns on non-starting ranks cannot double push
-    Bitboard white_rank3_pawns = bb::RANK_3;
-    EXPECT_EQ(white_pawn_double_pushes(white_rank3_pawns, empty_board), bb::EMPTY);
-    Bitboard black_rank6_pawns = bb::RANK_6;
-    EXPECT_EQ(black_pawn_double_pushes(black_rank6_pawns, empty_board), bb::EMPTY);
+    EXPECT_EQ(pawn_attacks(Color::Black, Square::A7), bb::square_mask(Square::B6));
+    EXPECT_EQ(pawn_attacks(Color::Black, Square::H7), bb::square_mask(Square::G6));
+    EXPECT_EQ(pawn_attacks(Color::Black, Square::E5), bb::square_mask(Square::D4) | bb::square_mask(Square::F4));
+    EXPECT_EQ(pawn_attacks(Color::Black, Square::E2), bb::square_mask(Square::D1) | bb::square_mask(Square::F1));
+    EXPECT_EQ(pawn_attacks(Color::Black, Square::E1), bb::EMPTY);
 }
 
 TEST(AttacksTest, EnPassantAttackersAndTargetSquares) {
@@ -332,7 +228,6 @@ TEST(AttacksTest, RookAttacksUnblockedExhaustiveAll64Squares) {
 
         EXPECT_EQ(count, 14);
         EXPECT_FALSE(bb::test_bit(attacks, from));
-        EXPECT_EQ(ROOK_RAYS[i], attacks);
 
         Bitboard remaining = attacks;
         while (remaining) {
@@ -384,7 +279,6 @@ TEST(AttacksTest, BishopAttacksUnblockedExhaustiveAll64Squares) {
         EXPECT_GE(count, 7);
         EXPECT_LE(count, 13);
         EXPECT_FALSE(bb::test_bit(attacks, from));
-        EXPECT_EQ(BISHOP_RAYS[i], attacks);
 
         Bitboard remaining = attacks;
         while (remaining) {
@@ -433,7 +327,6 @@ TEST(AttacksTest, QueenAttacksUnblockedAndWithBlockers) {
         Square sq = static_cast<Square>(i);
         Bitboard expected = bishop_attacks(sq, bb::EMPTY) | rook_attacks(sq, bb::EMPTY);
         EXPECT_EQ(queen_attacks(sq, bb::EMPTY), expected);
-        EXPECT_EQ(QUEEN_RAYS[i], expected);
     }
 
     EXPECT_EQ(bb::popcount(queen_attacks(Square::A1, bb::EMPTY)), 21);
@@ -448,32 +341,6 @@ TEST(AttacksTest, QueenAttacksUnblockedAndWithBlockers) {
     Bitboard expected_blocked = rook_attacks(sq, blockers) | bishop_attacks(sq, blockers);
     EXPECT_EQ(queen_attacks(sq, blockers), expected_blocked);
     EXPECT_EQ(bb::popcount(queen_attacks(sq, blockers)), 16);
-}
-
-TEST(AttacksTest, SlidingAttacksGenericDispatchAndBitboardAggregates) {
-    Square sq = Square::D4;
-    Bitboard blockers = bb::square_mask(Square::D6) | bb::square_mask(Square::F6);
-
-    EXPECT_EQ(sliding_attacks(PieceType::Bishop, sq, blockers), bishop_attacks(sq, blockers));
-    EXPECT_EQ(sliding_attacks(PieceType::Rook, sq, blockers), rook_attacks(sq, blockers));
-    EXPECT_EQ(sliding_attacks(PieceType::Queen, sq, blockers), queen_attacks(sq, blockers));
-    EXPECT_EQ(sliding_attacks(PieceType::Knight, sq, blockers), bb::EMPTY);
-
-    EXPECT_EQ(attacks_by_type(PieceType::Knight, sq, blockers), knight_attacks(sq));
-    EXPECT_EQ(attacks_by_type(PieceType::King, sq, blockers), king_attacks(sq));
-    EXPECT_EQ(attacks_by_type(PieceType::Pawn, sq, blockers, Color::White), white_pawn_attacks(sq));
-    EXPECT_EQ(attacks_by_type(PieceType::Bishop, sq, blockers), bishop_attacks(sq, blockers));
-    EXPECT_EQ(attacks_by_type(PieceType::Rook, sq, blockers), rook_attacks(sq, blockers));
-    EXPECT_EQ(attacks_by_type(PieceType::Queen, sq, blockers), queen_attacks(sq, blockers));
-
-    Bitboard rooks = bb::square_mask(Square::A1) | bb::square_mask(Square::H8);
-    EXPECT_EQ(rook_attacks_from_bb(rooks, blockers), rook_attacks(Square::A1, blockers) | rook_attacks(Square::H8, blockers));
-
-    Bitboard bishops = bb::square_mask(Square::C1) | bb::square_mask(Square::F1);
-    EXPECT_EQ(bishop_attacks_from_bb(bishops, blockers), bishop_attacks(Square::C1, blockers) | bishop_attacks(Square::F1, blockers));
-
-    Bitboard queens = bb::square_mask(Square::D1);
-    EXPECT_EQ(queen_attacks_from_bb(queens, blockers), queen_attacks(Square::D1, blockers));
 }
 
 TEST(AttacksTest, SliderTablesMatchRayReference) {

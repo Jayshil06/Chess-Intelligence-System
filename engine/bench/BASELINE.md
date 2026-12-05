@@ -64,3 +64,13 @@ history existed (legality checks copied the `Position` and its history vector); 
 | `go movetime 1000` on kiwipete | within 1,100 ms | 1,001 ms |
 | `stop` during `go infinite` | within 100 ms | 0.1 ms |
 | Self-play game, 10 s + 0.1 s per side | no forfeit, no illegal move | 131 plies to checkmate, 2.2–2.9 s left, no errors |
+
+## Audit fixes: in-place legal move filter and check-aware quiescence (2026-12-05)
+
+Measured on the same machine (GCC 16.2, `-O3 -flto`), against the build from commit `9c02d6a`.
+
+| Check | Before (`9c02d6a`) | After |
+|---|---|---|
+| `chess_engine bench 7` speed | 8.72M nps | 9.85M nps (+13%) |
+| Match, 200 games, 1 s + 0.02 s, paired openings | baseline | +60 =99 −41, **+33 Elo [−1, +68]**, no forfeits or illegal moves |
+| Perft gate (now on `generate_legal_moves`) | 5/5 | 5/5 |

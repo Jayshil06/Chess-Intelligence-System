@@ -24,8 +24,9 @@ DEFAULT_OPENINGS = [
 
 
 def engine_command(cmd: str) -> list[str]:
-    """An existing path is used verbatim (spaces, backslashes); anything else is shell-split."""
-    return [cmd] if Path(cmd).exists() else shlex.split(cmd)
+    """An existing path is used as one argument (spaces, backslashes), made absolute because Windows
+    cannot start a relative path such as build/engine/chess_engine.exe; anything else is shell-split."""
+    return [str(Path(cmd).resolve())] if Path(cmd).exists() else shlex.split(cmd)
 
 
 def opening_fen(san_line: str) -> str:

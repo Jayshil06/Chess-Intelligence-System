@@ -1,11 +1,13 @@
 import math
+import os
 import unittest
+from pathlib import Path
 
 import chess
 import chess.engine
 
 from selfplay.elo import elo_from_score, estimate_elo, expected_score, sprt_bounds, sprt_decision, sprt_llr
-from selfplay.match import DEFAULT_OPENINGS, TimeControl, opening_fen, run_match
+from selfplay.match import DEFAULT_OPENINGS, TimeControl, engine_command, opening_fen, run_match
 
 from engine_helpers import require_engine
 
@@ -40,6 +42,11 @@ class TestElo(unittest.TestCase):
 
 
 class TestMatchSetup(unittest.TestCase):
+    def test_engine_command(self):
+        here = os.path.relpath(__file__)  # An existing file, given relative to the working directory
+        self.assertEqual(engine_command(here), [str(Path(here).resolve())])
+        self.assertEqual(engine_command("stockfish --threads 2"), ["stockfish", "--threads", "2"])
+
     def test_default_openings_are_legal(self):
         for line in DEFAULT_OPENINGS:
             self.assertTrue(chess.Board(opening_fen(line)).is_valid(), line)

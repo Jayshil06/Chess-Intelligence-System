@@ -80,3 +80,6 @@ AGENTS.md
 
 # Node
 node_modules/
+
+# Separate local project
+chess assistent/

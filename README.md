@@ -238,7 +238,9 @@ Open-source contributors are warmly welcomed! Whether it's optimization, bug fix
 2. **Create your Feature Branch** (`git checkout -b feat/AmazingFeature`)
 3. **Commit your Changes** (`git commit -m 'feat: add some AmazingFeature'`)
 4. **Push to the Branch** (`git push origin feat/AmazingFeature`)
-5. **Open a Pull Request**
+5. **Open a Pull Request** against `main`
+
+`main` is protected: changes land only through a pull request with one approving review and passing CI.
 
 ---
 

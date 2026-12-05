@@ -140,6 +140,8 @@ TEST(TacticsTest, AbortedIterationKeepsConsistentLegalBestMove) {
         limits.max_nodes = nodes;
         SearchResult r = searcher.search(pos, limits);
         ASSERT_TRUE(legal.contains(r.best_move)) << nodes;
-        if (!r.pv.empty()) EXPECT_EQ(r.pv.front(), r.best_move) << nodes;
+        if (!r.pv.empty()) {
+            EXPECT_EQ(r.pv.front(), r.best_move) << nodes;
+        }
     }
 }

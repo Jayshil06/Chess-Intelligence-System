@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, errorText } from '../api.ts';
 import type { Color, GameState } from '../api.ts';
-import { bestMoveArrow, LEVEL_NAMES, outcome, positionsOf, reasonText, statusText } from '../chess-utils.ts';
+import { bestMoveArrow, gameTitle, LEVEL_NAMES, outcome, positionsOf, reasonText, statusText } from '../chess-utils.ts';
 import { Board } from '../components/Board.tsx';
 import { EvalBar } from '../components/EvalBar.tsx';
 import { MoveList, useArrowKeys } from '../components/MoveList.tsx';
@@ -102,7 +102,7 @@ function GameView({ gameId }: { gameId: number }) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [sound, setSound] = useState(soundEnabled);
   const heard = useRef<number | null>(null); // Moves already announced by a sound
-  useTitle(game ? `Game #${game.id}` : 'Play');
+  useTitle(game ? gameTitle(game) : 'Play');
 
   useEffect(() => {
     let ignore = false;
@@ -137,7 +137,7 @@ function GameView({ gameId }: { gameId: number }) {
       <section className="panel narrow">
         {error ? (
           <>
-            <p className="error">Could not load game #{gameId}: {error}</p>
+            <p className="error">Could not load this game: {error}</p>
             <Link to="/play" className="button primary">Start a new game</Link>
           </>
         ) : (
@@ -241,7 +241,7 @@ function GameView({ gameId }: { gameId: number }) {
 
       <aside className="panel side">
         <div className="game-meta">
-          <h1>Game #{current.id}</h1>
+          <h1>{gameTitle(current)}</h1>
           <span className="badge">
             You play {current.player_color} · Level {current.level} ({LEVEL_NAMES[current.level - 1]})
           </span>

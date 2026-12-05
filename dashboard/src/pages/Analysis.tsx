@@ -3,7 +3,7 @@ import { LoaderCircle, Microscope, Play, Repeat, RotateCcw, Undo2, Upload } from
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { api, errorText } from '../api.ts';
+import { api, errorText, isBusy } from '../api.ts';
 import type { Analysis as AnalysisResult, Color, MoveInfo } from '../api.ts';
 import { bestMoveArrow, formatScore } from '../chess-utils.ts';
 import { Board } from '../components/Board.tsx';
@@ -45,9 +45,19 @@ export function Analysis() {
     setBusy(true);
     setError(null);
     try {
-      const analysis = await api.analyze(fen, thinkMs);
-      // Tag with the FEN as sent: the server normalizes it (e.g. drops an unusable en passant square)
-      if (request === latest.current) setResult({ ...analysis, fen });
+      for (;;) {
+        try {
+          const analysis = await api.analyze(fen, thinkMs);
+          // Tag with the FEN as sent: the server normalizes it (e.g. drops an unusable en passant square)
+          if (request === latest.current) setResult({ ...analysis, fen });
+          break;
+        } catch (e) {
+          // Busy with earlier positions' analyses: retry this (latest) one instead of showing an error
+          if (request !== latest.current || !isBusy(e)) throw e;
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          if (request !== latest.current) return;
+        }
+      }
     } catch (e) {
       if (request === latest.current) setError(errorText(e));
     } finally {

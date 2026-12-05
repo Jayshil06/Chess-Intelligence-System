@@ -44,6 +44,9 @@ export interface EngineInfo {
   levels: Record<string, string>;
 }
 
+/** The server is at its analysis limit (HTTP 429); the request can simply be retried. */
+export const isBusy = (e: unknown) => (e as { status?: number } | null)?.status === 429;
+
 /** A readable message for anything thrown by an API call. */
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -61,7 +64,7 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     } catch {
       // Keep the status text when the body is not JSON
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
   return response;
 }

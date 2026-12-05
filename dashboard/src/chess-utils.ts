@@ -4,6 +4,9 @@ import type { Color, MoveInfo, Score } from './api.ts';
 
 export const LEVEL_NAMES = ['Beginner', 'Novice', 'Casual', 'Club', 'Strong club', 'Expert', 'Master', 'Maximum'];
 
+/** Display name for a game; ids are long random numbers, so they stay in URLs only. */
+export const gameTitle = (game: { level: number }) => `Game vs ${LEVEL_NAMES[game.level - 1] ?? 'engine'}`;
+
 /** Board arrow for a suggested UCI move. */
 export function bestMoveArrow(uci: string): Arrow {
   return { startSquare: uci.slice(0, 2), endSquare: uci.slice(2, 4), color: 'rgba(64, 156, 255, 0.85)' };

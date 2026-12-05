@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, errorText } from '../api.ts';
 import type { GameState } from '../api.ts';
-import { LEVEL_NAMES, outcome, positionsOf, statusText } from '../chess-utils.ts';
+import { gameTitle, LEVEL_NAMES, outcome, positionsOf, statusText } from '../chess-utils.ts';
 import { Board } from '../components/Board.tsx';
 import { MoveList, useArrowKeys } from '../components/MoveList.tsx';
 import { PlayerBar } from '../components/PlayerBar.tsx';
@@ -16,7 +16,7 @@ export function Games() {
   const navigate = useNavigate();
   const [games, setGames] = useState<GameState[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useTitle(gameId ? `Game #${gameId} replay` : 'Games');
+  useTitle(gameId ? 'Game replay' : 'Games');
 
   useEffect(() => {
     api.listGames().then(setGames, (e) => setError(errorText(e)));
@@ -41,7 +41,7 @@ export function Games() {
             return (
               <li key={g.id}>
                 <button className={g.id === selected?.id ? 'selected' : ''} onClick={() => navigate(`/games/${g.id}`)}>
-                  <span className="game-title">Game #{g.id}</span>
+                  <span className="game-title">{gameTitle(g)}</span>
                   <span className="muted">
                     {new Date(g.created * 1000).toLocaleString()} · you played {g.player_color} · level {g.level}
                   </span>
@@ -88,7 +88,7 @@ function Replay({ game }: { game: GameState }) {
         <PlayerBar game={game} color={game.player_color} fen={fen} />
       </div>
       <aside className="panel side">
-        <h2>Game #{game.id}</h2>
+        <h2>{gameTitle(game)}</h2>
         <p className="muted">
           You played {game.player_color} against level {game.level} ({LEVEL_NAMES[game.level - 1]})
         </p>

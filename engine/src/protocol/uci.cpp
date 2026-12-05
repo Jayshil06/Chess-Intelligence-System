@@ -200,8 +200,9 @@ void Engine::cmd_go(std::istream& is) {
         limits.max_time_ms = static_cast<uint64_t>(movetime);
     } else if (has_time[us]) {
         // Even share of the clock plus most of the increment; GUIs may send a negative clock
-        int64_t left = std::max<int64_t>(time[us], 0);
-        int64_t alloc = left / (movestogo > 0 ? movestogo : 30) + inc[us] * 3 / 4;
+        constexpr int64_t MAX_MS = 1'000'000'000;  // Bounds GUI-supplied values so the arithmetic cannot overflow
+        int64_t left = std::min(std::max<int64_t>(time[us], 0), MAX_MS);
+        int64_t alloc = left / (movestogo > 0 ? movestogo : 30) + std::clamp<int64_t>(inc[us], 0, MAX_MS) * 3 / 4;
         limits.max_time_ms = static_cast<uint64_t>(std::clamp<int64_t>(alloc, 1, std::max<int64_t>(left - 50, 1)));
     }
     limits.stop = &m_stop;

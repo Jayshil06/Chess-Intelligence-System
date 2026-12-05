@@ -28,7 +28,7 @@ check(await page.getByRole('button', { name: /Beginner/ }).getAttribute('aria-pr
 await page.getByRole('button', { name: 'Start game' }).click();
 await page.waitForURL(/\/play\/\d+/);
 await page.waitForSelector('.player-bar');
-check(/Game #\d+ · Chess Intelligence/.test(await page.title()), `title "${await page.title()}"`);
+check(/Game vs Beginner · Chess Intelligence/.test(await page.title()), `title "${await page.title()}"`);
 check(await page.locator('.player-bar').count() === 2, 'two player bars');
 check(await page.locator('.player-bar.to-move').innerText().then((t) => t.includes('You')), 'player bar marks your turn');
 

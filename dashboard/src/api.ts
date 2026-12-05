@@ -71,12 +71,25 @@ const request = async <T>(path: string, init?: RequestInit) => (await (await cal
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 
+// The server lists only games whose ids it is given, so each browser remembers its own games
+const MY_GAMES = 'chess-games';
+const myGameIds = (): number[] => JSON.parse(localStorage.getItem(MY_GAMES) ?? '[]') as number[];
+
+async function createGame(body: { player_color: Color; level: number; fen?: string }) {
+  const game = await post<GameState>('/games', body);
+  localStorage.setItem(MY_GAMES, JSON.stringify([game.id, ...myGameIds()].slice(0, 200)));
+  return game;
+}
+
 export const api = {
   health: () => request<{ status: string; engine: string }>('/health'),
   engine: () => request<EngineInfo>('/engine'),
-  listGames: () => request<GameState[]>('/games'),
+  listGames: async () => {
+    const ids = myGameIds();
+    return ids.length ? request<GameState[]>(`/games?${ids.map((id) => `ids=${id}`).join('&')}`) : [];
+  },
   getGame: (id: number) => request<GameState>(`/games/${id}`),
-  createGame: (body: { player_color: Color; level: number; fen?: string }) => post<GameState>('/games', body),
+  createGame,
   move: (id: number, move: string) => post<GameState>(`/games/${id}/moves`, { move }),
   undo: (id: number) => post<GameState>(`/games/${id}/undo`),
   resign: (id: number) => post<GameState>(`/games/${id}/resign`),

@@ -25,7 +25,7 @@ class GameStoreTest(unittest.TestCase):
 
             store = GameStore(path)
             self.addCleanup(store.close)
-            first, second = store.get(1), store.get(2)
+            first, second = store.get(first.id), store.get(second.id)
             assert first is not None and second is not None
             self.assertEqual((first.player_color, first.level, first.evaluation), (chess.BLACK, 3, Score(None, 1)))
             self.assertEqual(first.status(), ("checkmate", "1-0"))
@@ -33,9 +33,18 @@ class GameStoreTest(unittest.TestCase):
             self.assertEqual(second.board.move_stack, [chess.Move.from_uci("e2e4")])
             self.assertEqual(second.status(), ("resigned", "0-1"))
             self.assertIsNone(second.evaluation)
-            self.assertEqual(sorted(g.id for g in store.all()), [1, 2])
-            self.assertEqual(store.create(chess.WHITE, 1, chess.Board()).id, 3)
+            self.assertNotIn(store.create(chess.WHITE, 1, chess.Board()).id, (first.id, second.id))
             store.close()  # Before the temp dir is removed (Windows locks open files)
+
+    def test_threefold_draw_only_after_the_third_repetition(self):
+        store = GameStore()
+        self.addCleanup(store.close)
+        game = store.create(chess.WHITE, 1, chess.Board())
+        for uci in "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1".split():
+            game.board.push_uci(uci)
+        self.assertEqual(game.status(), ("active", None))  # Black could claim, but has not repeated yet
+        game.board.push_uci("f6g8")
+        self.assertEqual(game.status(), ("threefold_repetition", "1/2-1/2"))
 
 
 if __name__ == "__main__":

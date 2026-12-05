@@ -22,7 +22,10 @@ def _score_and_variance(wins: int, draws: int, losses: int) -> tuple[int, float,
     if n == 0:
         return 0, 0.5, 0.0
     score = (wins + 0.5 * draws) / n
-    variance = (wins * (1 - score) ** 2 + draws * (0.5 - score) ** 2 + losses * score ** 2) / n
+    # Half a pseudo-game of each result keeps the variance above 0, so all-loss or all-draw runs still
+    # get a real confidence interval and an SPRT decision
+    w, d, l = wins + 0.5, draws + 0.5, losses + 0.5
+    variance = (w * (1 - score) ** 2 + d * (0.5 - score) ** 2 + l * score ** 2) / (w + d + l)
     return n, score, variance
 
 
@@ -51,7 +54,7 @@ def sprt_bounds(alpha: float = 0.05, beta: float = 0.05) -> tuple[float, float]:
 def sprt_llr(wins: int, draws: int, losses: int, elo0: float, elo1: float) -> float:
     """Log-likelihood ratio of H1 (Elo = elo1) against H0 (Elo = elo0)."""
     n, score, variance = _score_and_variance(wins, draws, losses)
-    if n == 0 or variance == 0.0:
+    if n == 0:
         return 0.0
     s0, s1 = expected_score(elo0), expected_score(elo1)
     return n * (s1 - s0) * (2 * score - s0 - s1) / (2 * variance)

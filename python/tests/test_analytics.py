@@ -6,7 +6,7 @@ from pathlib import Path
 import chess.engine
 import chess.pgn
 
-from analytics.blunders import MATE_CP, find_blunders
+from analytics.blunders import MATE_CP, find_blunders, position_eval
 from analytics.report import elo_calibration, feature_correlations, opening_stats, player_stats
 from chess_data.ingest import ingest
 from features.extract import featurize
@@ -85,6 +85,11 @@ class TestBlunders(unittest.TestCase):
         self.assertEqual((by_ply[5].color, by_ply[5].san), ("black", "Nf6"))
         self.assertLessEqual(by_ply[5].eval_after, -MATE_CP + 10)
         self.assertNotIn(6, by_ply)  # The mating move itself loses nothing
+
+    def test_claimable_fifty_move_draw_is_still_evaluated(self):
+        board = chess.Board("6k1/8/8/8/8/8/8/QK6 w - - 100 80")  # A draw could be claimed, but White is winning
+        with chess.engine.SimpleEngine.popen_uci(self.engine) as engine:
+            self.assertGreater(position_eval(board, engine, chess.engine.Limit(depth=4)), 500)
 
 
 if __name__ == "__main__":

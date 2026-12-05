@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import itertools
+import secrets
 import sqlite3
 import time
 from dataclasses import dataclass, field
@@ -35,10 +35,16 @@ class Game:
         """("active", None) or a finished status with its PGN result."""
         if self.resigned:
             return "resigned", "0-1" if self.player_color == chess.WHITE else "1-0"
-        outcome = self.board.outcome(claim_draw=True)
-        if outcome is None:
-            return "active", None
-        return outcome.termination.name.lower(), outcome.result()
+        # Automatic endings only, plus a threefold or fifty-move draw once it has happened.
+        # claim_draw=True would also end the game when the next move *could* repeat a position.
+        outcome = self.board.outcome()
+        if outcome is not None:
+            return outcome.termination.name.lower(), outcome.result()
+        if self.board.is_repetition(3):
+            return "threefold_repetition", "1/2-1/2"
+        if self.board.is_fifty_moves():
+            return "fifty_moves", "1/2-1/2"
+        return "active", None
 
     @property
     def is_over(self) -> bool:
@@ -82,10 +88,13 @@ class GameStore:
                 board.push_uci(uci)
             evaluation = None if cp is None and mate is None else Score(cp, mate)
             self._games[game_id] = Game(game_id, bool(color), level, board, created, bool(resigned), evaluation)
-        self._ids = itertools.count(max(self._games, default=0) + 1)
 
     def create(self, player_color: chess.Color, level: int, board: chess.Board) -> Game:
-        game = Game(next(self._ids), player_color, level, board)
+        # Random ids, so nobody can guess (and resign) other players' games; 53 bits stay exact in JavaScript
+        game_id = secrets.randbits(53)
+        while game_id in self._games or game_id == 0:
+            game_id = secrets.randbits(53)
+        game = Game(game_id, player_color, level, board)
         self._games[game.id] = game
         self.save(game)
         return game
@@ -103,6 +112,3 @@ class GameStore:
 
     def get(self, game_id: int) -> Game | None:
         return self._games.get(game_id)
-
-    def all(self) -> list[Game]:
-        return sorted(self._games.values(), key=lambda g: g.created, reverse=True)

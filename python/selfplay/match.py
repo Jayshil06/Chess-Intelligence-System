@@ -84,6 +84,8 @@ def play_game(white: chess.engine.SimpleEngine, black: chess.engine.SimpleEngine
         start = time.perf_counter()
         try:
             move = engines[mover].play(board, _move_limit(limit, tc, clock), game=game_key).move
+        except chess.engine.EngineTerminatedError:
+            raise  # A crashed engine is a bug to report, not a lost game
         except chess.engine.EngineError:
             move = None
         if tc is not None:

@@ -1,13 +1,16 @@
+import asyncio
 import os
+import signal
 import threading
 import time
 import unittest
 
 import chess
+import chess.engine
 from fastapi.testclient import TestClient
 
 from app.engine import find_engine
-from app.main import app
+from app.main import ANALYSIS_SLOTS, app
 
 MATE_IN_ONE = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"  # Rd8#
 
@@ -87,7 +90,9 @@ class ApiTest(unittest.TestCase):
         pgn = self.client.get(f"/api/games/{game['id']}/pgn").text
         self.assertIn("1. e4", pgn)
         self.assertIn('[Result "0-1"]', pgn)
-        self.assertIn(game["id"], [g["id"] for g in self.client.get("/api/games").json()])
+        listed = self.client.get("/api/games", params={"ids": [game["id"], 12345]}).json()
+        self.assertEqual([g["id"] for g in listed], [game["id"]])  # Only requested games; unknown ids skipped
+        self.assertEqual(self.client.get("/api/games").json(), [])
 
     def test_undo_waits_for_engine_reply(self):
         game = self.new_game(level=8)  # The engine thinks for 1 s
@@ -121,6 +126,26 @@ class ApiTest(unittest.TestCase):
 
     def test_analyze_rejects_bad_positions(self):
         self.assertEqual(self.client.post("/api/analyze", json={"fen": "not a fen"}).status_code, 400)
+        self.assertEqual(self.client.post("/api/analyze", json={"fen": chess.STARTING_FEN,
+                                                                "movetime_ms": 10_000}).status_code, 422)
+
+    def test_analysis_rejected_when_slots_are_full(self):
+        for _ in range(2):
+            asyncio.run(ANALYSIS_SLOTS.acquire())  # Never waits while a slot is free, so no event loop is bound
+        try:
+            response = self.client.post("/api/analyze", json={"fen": chess.STARTING_FEN, "movetime_ms": 50})
+            self.assertEqual(response.status_code, 429)
+        finally:
+            ANALYSIS_SLOTS.release()
+            ANALYSIS_SLOTS.release()
+
+    def test_crashed_engine_is_restarted(self):
+        service = app.state.engine
+        os.kill(service._transport.get_pid(), signal.SIGTERM)
+        body = {"fen": chess.STARTING_FEN, "movetime_ms": 50}
+        with self.assertRaises(chess.engine.EngineTerminatedError):
+            self.client.post("/api/analyze", json=body)
+        self.assertEqual(self.client.post("/api/analyze", json=body).status_code, 200)
         self.assertEqual(self.client.post("/api/analyze", json={"fen": "8/8/8/8/8/8/8/Kk6 w - - 0 1"}).status_code, 400)
 
 

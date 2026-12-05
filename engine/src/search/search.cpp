@@ -121,7 +121,7 @@ int Searcher::reference_search(Position& pos, int alpha, int beta, int depth, in
 
     MoveList moves = generate_legal_moves(pos);
     if (moves.empty()) return in_check ? -MATE_SCORE + ply : eval::SCORE_DRAW;
-    if (pos.halfmove_clock() >= 100) return eval::SCORE_DRAW;
+    if (ply > 0 && pos.halfmove_clock() >= 100) return eval::SCORE_DRAW;
     if (depth <= 0) return eval::evaluate(pos);
 
     int best = -INFINITY_SCORE;
@@ -210,7 +210,7 @@ int Searcher::alpha_beta_with_q(Position& pos, int alpha, int beta, int depth, i
 
     MoveList moves = generate_legal_moves(pos);
     if (moves.empty()) return in_check ? -MATE_SCORE + ply : eval::SCORE_DRAW;
-    if (pos.halfmove_clock() >= 100) return eval::SCORE_DRAW;
+    if (!root && pos.halfmove_clock() >= 100) return eval::SCORE_DRAW;  // At the root a 50-move draw is only claimable
 
     score_moves(pos, moves, tt_move, ply);
     const int alpha_orig = alpha;

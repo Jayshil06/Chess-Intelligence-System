@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import chess
 import chess.engine
 
 REPO = Path(__file__).resolve().parents[2]
+SLACK = 10.0  # Seconds past a search's own limit before the engine counts as hung
 
 # Difficulty levels: shallow fixed depths first, then increasing think time
 LEVELS: dict[int, chess.engine.Limit] = {
@@ -62,11 +64,12 @@ class EngineService:
         self.path = path
         self.eval_file = eval_file
         self.name = path.name
+        self._transport: asyncio.SubprocessTransport | None = None
         self._engine: chess.engine.UciProtocol | None = None
         self._lock = asyncio.Lock()
 
     async def start(self) -> None:
-        _, self._engine = await chess.engine.popen_uci(str(self.path))
+        self._transport, self._engine = await chess.engine.popen_uci(str(self.path))
         self.name = self._engine.id.get("name", self.path.name)
         if self.eval_file:
             await self._engine.configure({"EvalFile": self.eval_file})
@@ -76,6 +79,20 @@ class EngineService:
             await self._engine.quit()
             self._engine = None
 
+    async def _run[T](self, command: Callable[[chess.engine.UciProtocol], Awaitable[T]], timeout: float) -> T:
+        """Run one engine command; if the engine crashed or hung, start a fresh process and re-raise."""
+        async with self._lock:  # A new UCI command would cancel a running search
+            if self._engine is None:  # An earlier restart failed; try again
+                await self.start()
+            try:
+                return await asyncio.wait_for(command(self.engine), timeout)
+            except (chess.engine.EngineError, TimeoutError):
+                if self._transport is not None:
+                    self._transport.close()  # Kills the process if it is still running
+                self._transport = self._engine = None
+                await self.start()
+                raise
+
     @property
     def engine(self) -> chess.engine.UciProtocol:
         if self._engine is None:
@@ -83,19 +100,18 @@ class EngineService:
         return self._engine
 
     async def ping(self) -> None:
-        async with self._lock:  # A new UCI command would cancel a running search
-            await self.engine.ping()
+        await self._run(lambda e: e.ping(), SLACK)
 
     async def best_move(self, board: chess.Board, level: int) -> tuple[chess.Move, Score | None]:
-        async with self._lock:
-            result = await self.engine.play(board, LEVELS[level], info=chess.engine.INFO_SCORE)
+        limit = LEVELS[level]
+        result = await self._run(lambda e: e.play(board, limit, info=chess.engine.INFO_SCORE),
+                                 (limit.time or 0) + SLACK)
         if result.move is None:
             raise RuntimeError("engine returned no move")
         return result.move, white_score(result.info.get("score"))
 
     async def analyse(self, board: chess.Board, limit: chess.engine.Limit) -> Analysis:
-        async with self._lock:
-            info = await self.engine.analyse(board, limit)
+        info = await self._run(lambda e: e.analyse(board, limit), (limit.time or 0) + SLACK)
         return Analysis(
             score=white_score(info.get("score")),
             depth=info.get("depth", 0),

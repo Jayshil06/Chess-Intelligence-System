@@ -10,11 +10,11 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import chess
 import chess.engine
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -27,6 +27,8 @@ from .engine import LEVELS, REPO, EngineService, Score, find_engine
 from .games import Game, GameStore
 
 DASHBOARD = REPO / "dashboard" / "dist"
+# At most two analyses running or queued, so one client cannot make every game wait behind the shared engine
+ANALYSIS_SLOTS = asyncio.Semaphore(2)
 
 
 class ErrorOut(BaseModel):
@@ -72,8 +74,8 @@ class PlayerMove(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     fen: str = Field(examples=[chess.STARTING_FEN])
-    depth: int | None = Field(default=None, ge=1, le=20, description="Search depth; capped at 10 s of thinking")
-    movetime_ms: int | None = Field(default=None, ge=10, le=10_000,
+    depth: int | None = Field(default=None, ge=1, le=20, description="Search depth; capped at 5 s of thinking")
+    movetime_ms: int | None = Field(default=None, ge=10, le=5_000,
                                     description="Think time when no depth is given (default 1000)")
 
 
@@ -185,7 +187,7 @@ def describe_limit(limit: chess.engine.Limit) -> str:
 async def health(request: Request) -> dict[str, str]:
     """Liveness check that also pings the engine process."""
     try:
-        await asyncio.wait_for(engine(request).ping(), 15)  # Waits behind searches of up to 10 s
+        await asyncio.wait_for(engine(request).ping(), 15)  # Waits behind searches of up to 5 s
     except (RuntimeError, chess.engine.EngineError, TimeoutError) as exc:
         raise HTTPException(503, "engine not responding") from exc
     return {"status": "ok", "engine": engine(request).name}
@@ -214,9 +216,10 @@ async def create_game(request: Request, body: NewGame) -> GameOut:
 
 
 @app.get("/api/games", tags=["games"])
-async def list_games(request: Request) -> list[GameOut]:
-    """All games, newest first."""
-    return [game_out(game) for game in request.app.state.games.all()]
+async def list_games(request: Request, ids: Annotated[list[int] | None, Query(max_length=200)] = None) -> list[GameOut]:
+    """The requested games (the browser keeps the ids of its own games), newest first; unknown ids are skipped."""
+    games = [g for g in map(request.app.state.games.get, set(ids or [])) if g is not None]
+    return [game_out(game) for game in sorted(games, key=lambda g: g.created, reverse=True)]
 
 
 @app.get("/api/games/{game_id}", tags=["games"], responses=NOT_FOUND)
@@ -276,7 +279,8 @@ async def game_pgn(request: Request, game_id: int) -> str:
     return get_game(request, game_id).pgn(engine(request).name)
 
 
-@app.post("/api/analyze", tags=["analysis"], responses=BAD_REQUEST)
+@app.post("/api/analyze", tags=["analysis"],
+          responses={**BAD_REQUEST, 429: {"model": ErrorOut, "description": "Engine busy with other analyses"}})
 async def analyze(request: Request, body: AnalyzeRequest) -> AnalysisOut:
     """Evaluation, best move, and principal variation for a position."""
     board = parse_board(body.fen)
@@ -285,10 +289,13 @@ async def analyze(request: Request, body: AnalyzeRequest) -> AnalysisOut:
         return AnalysisOut(fen=board.fen(), status=outcome.termination.name.lower(), score=None,
                            best_move=None, pv=[], depth=0, nodes=0)
     if body.depth is not None:
-        limit = chess.engine.Limit(depth=body.depth, time=10)  # Deep searches can take minutes; the engine is shared
+        limit = chess.engine.Limit(depth=body.depth, time=5)  # Deep searches can take minutes; the engine is shared
     else:  # Time-bounded by default: deep fixed-depth searches can take minutes
         limit = chess.engine.Limit(time=(body.movetime_ms or 1000) / 1000)
-    result = await engine(request).analyse(board, limit)
+    if ANALYSIS_SLOTS.locked():
+        raise HTTPException(429, "engine is busy with other analyses; try again in a few seconds")
+    async with ANALYSIS_SLOTS:
+        result = await engine(request).analyse(board, limit)
     pv = san_moves(board, result.pv)
     return AnalysisOut(fen=board.fen(), status="active", score=result.score,
                        best_move=pv[0] if pv else None, pv=pv, depth=result.depth, nodes=result.nodes)

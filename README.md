@@ -66,16 +66,16 @@ playing and analysing games against the engine are implemented and tested (see t
 
 ### ✅ Built: FastAPI Service (`api/`)
 - Games against the engine: create (either colour, 8 strength levels, optional starting FEN), move, undo, resign, and PGN export. Every move is validated server-side.
-- Position analysis: evaluation, best move, and principal variation, time-bounded so requests stay responsive.
-- Games are saved to SQLite (`CHESS_DB`, default `data/games.sqlite3`) on every move, so they survive restarts.
-- One shared UCI engine process; also serves the built web app, so a single command runs everything. Changes to a game are serialized, so an undo cannot race the engine's reply.
+- Position analysis: evaluation, best move, and principal variation, capped at 5 s; at most two analyses run or wait at once (others get 429), so games never queue far behind them.
+- Games are saved to SQLite (`CHESS_DB`, default `data/games.sqlite3`) on every move, so they survive restarts. Game ids are random, so nobody can guess another player's game.
+- One shared UCI engine process, restarted automatically if it crashes or hangs; also serves the built web app, so a single command runs everything. Changes to a game are serialized, so an undo cannot race the engine's reply.
 - Interactive API documentation at `/docs` (Swagger UI) and `/redoc`, with tags, examples, and error responses; `/api/health` also pings the engine.
 
 ### ✅ Built: Web App (`dashboard/`)
 React + TypeScript (Vite) with five pages:
 - **Play**: pick a side and one of eight levels, then drag or click to move with legal-move hints and a promotion picker. Player bars show captured pieces and material lead; also an evaluation bar, move sounds (mutable), browsing earlier moves with the move list or arrow keys, hint, undo, resign with confirmation, flip, and PGN copy. A result card offers rematch, new game, or review. Each game has its own URL.
 - **Analysis**: free board for both sides, FEN loading, live engine evaluation with best-move arrow and main line, and "play from here".
-- **Games**: every saved game with its win/loss/draw result; replay move by move (buttons or arrow keys) and download PGN.
+- **Games**: the games played in this browser, with their win/loss/draw result; replay move by move (buttons or arrow keys) and download PGN.
 - **Engine** and **Home**: engine status, strength levels, and how the engine works.
 
 ### 🗓️ Not done yet

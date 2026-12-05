@@ -33,6 +33,10 @@ class TestElo(unittest.TestCase):
         self.assertEqual(sprt_decision(600, 300, 300, 0, 5), "H1")
         self.assertEqual(sprt_decision(300, 300, 600, 0, 5), "H0")
         self.assertIsNone(sprt_decision(5, 5, 4, 0, 5))
+        self.assertEqual(sprt_decision(0, 0, 50, 0, 5), "H0")  # A build that loses every game stops early
+        draws = estimate_elo(0, 10, 0)
+        self.assertLess(draws.low, -10)  # Ten draws are not proof of exactly equal strength
+        self.assertGreater(draws.high, 10)
 
 
 class TestMatchSetup(unittest.TestCase):

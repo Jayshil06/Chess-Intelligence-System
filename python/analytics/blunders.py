@@ -31,7 +31,7 @@ def position_eval(board: chess.Board, engine: chess.engine.SimpleEngine, limit: 
     """Evaluation for the side to move; terminal positions are scored without the engine."""
     if board.is_checkmate():
         return -MATE_CP
-    if board.is_game_over(claim_draw=True):
+    if board.is_game_over():  # Not claim_draw: a draw that could be claimed is not a draw yet
         return 0
     score = engine.analyse(board, limit).get("score")
     if score is None:

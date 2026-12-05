@@ -40,7 +40,7 @@ class GameStoreTest(unittest.TestCase):
         store = GameStore()
         self.addCleanup(store.close)
         game = store.create(chess.WHITE, 1, chess.Board())
-        for uci in "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1".split():
+        for uci in ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1"]:
             game.board.push_uci(uci)
         self.assertEqual(game.status(), ("active", None))  # Black could claim, but has not repeated yet
         game.board.push_uci("f6g8")

@@ -24,8 +24,8 @@ def _score_and_variance(wins: int, draws: int, losses: int) -> tuple[int, float,
     score = (wins + 0.5 * draws) / n
     # Half a pseudo-game of each result keeps the variance above 0, so all-loss or all-draw runs still
     # get a real confidence interval and an SPRT decision
-    w, d, l = wins + 0.5, draws + 0.5, losses + 0.5
-    variance = (w * (1 - score) ** 2 + d * (0.5 - score) ** 2 + l * score ** 2) / (w + d + l)
+    w, d, lo = wins + 0.5, draws + 0.5, losses + 0.5
+    variance = (w * (1 - score) ** 2 + d * (0.5 - score) ** 2 + lo * score ** 2) / (w + d + lo)
     return n, score, variance
 
 

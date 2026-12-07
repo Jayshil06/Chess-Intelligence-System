@@ -116,13 +116,23 @@ Chess-Intelligence-System/
 - **Node.js**: 24+ (web app)
 
 ### Quick Start: Play in the Browser
+Run these one line at a time from the repository root. They work in Windows PowerShell and in bash; only the
+line that activates the virtual environment differs.
 ```bash
-cmake -B build_release -G Ninja && cmake --build build_release   # build the engine
-python -m venv .venv && source .venv/bin/activate               # Windows: .venv\Scripts\activate
+cmake -B build_release -G Ninja        # configure the engine build (first time only)
+cmake --build build_release            # build the engine
+python -m venv .venv                   # first time only
+.venv\Scripts\Activate.ps1             # Windows PowerShell; macOS/Linux: source .venv/bin/activate
 pip install -e api
-cd dashboard && npm ci && npm run build && cd ..                 # build the web app
-cd api && uvicorn app.main:app --port 8000                       # open http://127.0.0.1:8000
+cd dashboard
+npm ci
+npm run build                          # build the web app
+cd ../api
+uvicorn app.main:app --port 8000       # open http://127.0.0.1:8000, Ctrl+C to stop
 ```
+Windows PowerShell 5.1 does not support `&&`, so the commands are on separate lines. If PowerShell refuses to run
+`Activate.ps1`, allow local scripts once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
 The API finds the engine in `build_release/` automatically; set `CHESS_ENGINE=/path/to/chess_engine` to use
 another binary, and `CHESS_EVALFILE=net.nnue` to play with an NNUE network. For UI development, run
 `npm run dev` in `dashboard/` (it proxies `/api` to port 8000) alongside uvicorn.
@@ -193,7 +203,8 @@ Measured before/after numbers are recorded in [`engine/bench/BASELINE.md`](engin
 ### Python Data Platform
 
 ```bash
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m venv .venv                                    # skip if you created it in Quick Start
+.venv\Scripts\Activate.ps1                              # Windows PowerShell; macOS/Linux: source .venv/bin/activate
 pip install -e "python[dev,zstd]"
 pip install torch                                       # only needed for NNUE training
 python python/run_tests.py                              # match tests use the engine if it is built
